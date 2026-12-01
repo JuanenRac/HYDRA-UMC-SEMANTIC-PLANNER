@@ -30,6 +30,7 @@ from .recovery_export import ExportConfigError, RecoveryExporter
 from .failure_memory import FailureMemory, FailureMemoryConfigError, load_memory_policy
 from .plan_simulation import SimulationConfigError, load_simulation_policy
 from .plan_trajectory import ReplicaClient, TrajectoryConfigError, load_trajectory_policy
+from .grasp_verification import GraspVerificationConfigError, load_grasp_policy
 from .recovery import FailureContext, PolicyError, load_policy, propose_recovery
 from .safety_gate import SafetyGate, SafetyGateConfigError, load_gate_policy
 from .target_visibility import TargetVisibility, TargetVisibilityConfigError, load_visibility_policy
@@ -106,6 +107,7 @@ def _run_serve(
         replica = ReplicaClient.from_policy(trajectory)
         gate = SafetyGate.from_policy(load_gate_policy(config))
         visibility = TargetVisibility.from_policy(load_visibility_policy(config))
+        grasp = load_grasp_policy(config)
         voice = load_voice_policy(config)
         symbolic = load_symbolic_policy(config)
         memory_policy = load_memory_policy(config)
@@ -113,7 +115,7 @@ def _run_serve(
         docs_qa = DocsQaClient.from_policy(load_docs_qa_policy(config))
     except (
         PolicyError, SimulationConfigError, TrajectoryConfigError, SafetyGateConfigError, VoiceIntentConfigError, SymbolicConfigError, FailureMemoryConfigError,
-        ExportConfigError, ApprovalConfigError, DocsQaConfigError, TargetVisibilityConfigError,
+        ExportConfigError, ApprovalConfigError, DocsQaConfigError, TargetVisibilityConfigError, GraspVerificationConfigError,
     ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
@@ -151,7 +153,7 @@ def _run_serve(
             print(f"[semantic-planner] recovery memory: {added} failures read back from the data lake, {exporter.ignored_on_load} records ignored")
         memory.exporter = exporter
         exporter.start()
-    server = SemanticPlannerServer((addr, port), ROLE, approval_key, robot_id, policy, simulation, gate, voice, symbolic, memory, require_signed=require_signed, require_identity=approval_policy.require_identity, single_use=approval_policy.single_use, settings_file=(config or os.environ.get("HYDRA_UMC_SEMANTIC_PLANNER_CONFIG") or None), trajectory=trajectory, replica=replica, docs_qa=docs_qa, target_visibility=visibility)
+    server = SemanticPlannerServer((addr, port), ROLE, approval_key, robot_id, policy, simulation, gate, voice, symbolic, memory, require_signed=require_signed, require_identity=approval_policy.require_identity, single_use=approval_policy.single_use, settings_file=(config or os.environ.get("HYDRA_UMC_SEMANTIC_PLANNER_CONFIG") or None), trajectory=trajectory, replica=replica, docs_qa=docs_qa, target_visibility=visibility, grasp=grasp)
     print(f"[semantic-planner] HTTP API listening on {addr}:{port}")
     print("[semantic-planner] POST /decompose, POST /recover, POST /release, GET /stats")
     if simulation.enabled:

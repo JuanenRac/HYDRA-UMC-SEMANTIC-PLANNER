@@ -50,6 +50,15 @@
     "min_confidence": 0.5,
     "labels": {}
   },
+  "grasp_verification": {
+    "enabled": false,
+    "max_age_ms": 500,
+    "on_unverified": "stop",
+    "allow_vision_only": false,
+    "vacuum_kpa": null,
+    "gripper_width_mm": null,
+    "gripper_current_a": null
+  },
   "voice_intents": {
     "enabled": false,
     "mission_goals": {}
