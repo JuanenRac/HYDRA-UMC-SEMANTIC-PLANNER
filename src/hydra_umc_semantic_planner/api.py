@@ -30,6 +30,7 @@ from .plan_simulation import PlanRequestError, SimulationPolicy, simulate_plan
 from .plan_trajectory import ReplicaClient, TrajectoryPolicy, TrajectoryServiceError, check_plan_trajectory
 from .recovery import FailureContext, RecoveryPolicy, propose_recovery
 from .safety_gate import SafetyGate
+from .target_visibility import TargetVisibility
 from .symbolic import SymbolicPolicy
 from .used_approvals import UsedApprovals
 from .validation import validate_plan
@@ -342,6 +343,14 @@ class Handler(HealthRouteMixin, MetricsHandlerMixin, BaseHTTPRequestHandler):
                 payload = {"released": False, "reason": f"safety gate: {verdict.reason}", "safety_gate": {"allowed": False, "state": verdict.state}}
             else:
                 payload["safety_gate"] = {"allowed": True, "state": verdict.state}
+        seen = self.server.target_visibility
+        if seen is not None and payload.get("released") is True:
+            # Third condition: the object the plan will grip or inspect must be among the current detections of the vision service.
+            visible = seen.check(plan)
+            if not visible.allowed:
+                payload = {"released": False, "reason": f"target visibility: {visible.reason}", "target_visibility": {"allowed": False, "missing": list(visible.missing)}}
+            else:
+                payload["target_visibility"] = {"allowed": True, "missing": []}
         if self.server.single_use and signed is not None and payload.get("released") is True:
             self.server.used_approvals.remember(signed.signature, signed.expires_at_ms, payload)
         _write_json(self, 200, payload)
@@ -436,6 +445,7 @@ class SemanticPlannerServer(ThreadingHTTPServer):
         replica: ReplicaClient | None = None,
         docs_qa: DocsQaClient | None = None,
         single_use: bool = False,
+        target_visibility: TargetVisibility | None = None,
     ) -> None:
         super().__init__(address, Handler)
         # `plan_approval.single_use` (off by default): a signed approval that released a plan is not taken a second time (used_approvals.py).
@@ -461,6 +471,8 @@ class SemanticPlannerServer(ThreadingHTTPServer):
         self.docs_qa = docs_qa
         # Off by default: without a gate /release answers as before; with one, a plan is released only while the safety service says READY.
         self.safety_gate = safety_gate
+        # Off by default (None): with one, a plan is released only while the object it grips or inspects is among the current detections.
+        self.target_visibility = target_visibility
         # Off by default: with the switch off POST /voice/intent does not exist (404).
         self.voice = voice if voice is not None else VoiceIntentPolicy()
         # Off by default: without it decompose_goal() uses the rules alone; with it the steps come from a verified symbolic search.
