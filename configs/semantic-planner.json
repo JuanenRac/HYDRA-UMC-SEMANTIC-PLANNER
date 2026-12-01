@@ -41,6 +41,15 @@
     "key_id": "",
     "start_without_key": false
   },
+  "target_visibility": {
+    "enabled": false,
+    "url": "http://127.0.0.1:8104/detections",
+    "token_file": "",
+    "timeout_s": 2.0,
+    "max_age_ms": 1500,
+    "min_confidence": 0.5,
+    "labels": {}
+  },
   "voice_intents": {
     "enabled": false,
     "mission_goals": {}
