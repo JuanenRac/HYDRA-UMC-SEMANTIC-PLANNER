@@ -29,6 +29,7 @@ from .operation import plan_as_operation
 from .plan_simulation import PlanRequestError, SimulationPolicy, simulate_plan
 from .plan_trajectory import ReplicaClient, TrajectoryPolicy, TrajectoryServiceError, check_plan_trajectory
 from .recovery import FailureContext, RecoveryPolicy, propose_recovery
+from .grasp_verification import GraspVerificationPolicy, verify_grasp
 from .safety_gate import SafetyGate
 from .target_visibility import TargetVisibility
 from .symbolic import SymbolicPolicy
@@ -144,6 +145,8 @@ class Handler(HealthRouteMixin, MetricsHandlerMixin, BaseHTTPRequestHandler):
             self._handle_trajectory_check(body)
         elif path == "/voice/intent" and self.server.voice.enabled:
             self._handle_voice_intent(body)
+        elif path == "/grasp/verify" and self.server.grasp.enabled:
+            self._handle_grasp_verify(body)
         else:
             _write_error(self, 404, "not found")
 
@@ -172,6 +175,13 @@ class Handler(HealthRouteMixin, MetricsHandlerMixin, BaseHTTPRequestHandler):
         if wanted != before:
             print(f"[semantic-planner] {'notice' if wanted else 'WARNING'}: plan_approval.require_identity was set to {str(wanted).lower()} through the settings route by {identity.username}", file=sys.stderr)
         _write_json(self, 200, dict(self.server.settings_view(), changed=wanted != before))
+
+    def _handle_grasp_verify(self, body: dict) -> None:
+        # What was measured after a GRIP becomes verified, failed or unverified; only `verified` says continue and a missing measurement is never a pass.
+        if "evidence" not in body:
+            _write_error(self, 400, "missing required field: 'evidence'")
+            return
+        _write_json(self, 200, verify_grasp(body["evidence"], self.server.grasp).as_dict())
 
     def _handle_voice_intent(self, body: dict) -> None:
         # An intent already parsed by the voice service becomes the goal of the mission catalogue and then takes the exact path of
@@ -446,6 +456,7 @@ class SemanticPlannerServer(ThreadingHTTPServer):
         docs_qa: DocsQaClient | None = None,
         single_use: bool = False,
         target_visibility: TargetVisibility | None = None,
+        grasp: GraspVerificationPolicy | None = None,
     ) -> None:
         super().__init__(address, Handler)
         # `plan_approval.single_use` (off by default): a signed approval that released a plan is not taken a second time (used_approvals.py).
@@ -473,6 +484,8 @@ class SemanticPlannerServer(ThreadingHTTPServer):
         self.safety_gate = safety_gate
         # Off by default (None): with one, a plan is released only while the object it grips or inspects is among the current detections.
         self.target_visibility = target_visibility
+        # Off by default: with the switch off POST /grasp/verify does not exist (404).
+        self.grasp = grasp if grasp is not None else GraspVerificationPolicy()
         # Off by default: with the switch off POST /voice/intent does not exist (404).
         self.voice = voice if voice is not None else VoiceIntentPolicy()
         # Off by default: without it decompose_goal() uses the rules alone; with it the steps come from a verified symbolic search.
