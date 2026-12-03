@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An integer too large for a float is refused instead of failing with an overflow:** JSON allows integers of any size, and the check for a finite number raised an overflow error in the grasp verification, the plan simulation, the plan trajectory and the claims of a signed token.
+
 - **The refusals of a signed approval are covered by tests:** key files that cannot be used, a validity out of range, every signed field, a window that is too long, a different plan or robot, and the Ed25519 key files.
 
 ## [0.2.2] - The verdict after a grip never assumes success

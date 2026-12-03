@@ -42,6 +42,7 @@ from urllib.parse import urlparse
 from .plan_simulation import PlanRequestError, SimulationPolicy, _ms, _parse_constraints, _parse_steps
 from .primitives import MOVE_TO
 from .recovery import CONFIG_ENV
+from hydra_umc_semantic_planner.finite import is_finite
 
 RULE_UNREACHABLE = "goal_unreachable"
 RULE_LOCATION = "location_unknown"
@@ -68,7 +69,7 @@ def _joints(value: object, what: str) -> dict[str, float]:
     for name, position in value.items():
         if not isinstance(name, str) or not name.strip():
             raise TrajectoryConfigError(f"{what} has a joint without a name")
-        if isinstance(position, bool) or not isinstance(position, (int, float)) or not math.isfinite(position):
+        if isinstance(position, bool) or not isinstance(position, (int, float)) or not is_finite(position):
             raise TrajectoryConfigError(f"{what}.{name} must be a finite number")
         out[name] = float(position)
     return out
@@ -106,7 +107,7 @@ class TrajectoryPolicy:
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise TrajectoryConfigError(f"plan_trajectory.{name} must be a whole number from {low} to {high}")
         scale = self.mm_to_m
-        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale <= 0:
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not is_finite(scale) or scale <= 0:
             raise TrajectoryConfigError("plan_trajectory.mm_to_m must be a number above 0")
         tolerance = self.orientation_tolerance_rad
         if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not 0 < tolerance <= math.pi:
@@ -195,7 +196,7 @@ class ReplicaClient:
 
 def _quaternion(value: object, what: str) -> tuple[float, float, float, float]:
     """A rotation as [w, x, y, z], normalised; anything else is a bad request."""
-    if not isinstance(value, list) or len(value) != 4 or any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) for n in value):
+    if not isinstance(value, list) or len(value) != 4 or any(isinstance(n, bool) or not isinstance(n, (int, float)) or not is_finite(n) for n in value):
         raise PlanRequestError(f"{what} must be a quaternion [w, x, y, z] of four finite numbers")
     norm = math.sqrt(sum(float(n) ** 2 for n in value))
     if norm < 1e-9:

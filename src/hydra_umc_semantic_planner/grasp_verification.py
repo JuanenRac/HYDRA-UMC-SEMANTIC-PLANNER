@@ -24,13 +24,13 @@ the action for an unverified grip comes from the configuration file. The functio
 from __future__ import annotations
 
 import json
-import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .recovery import CONFIG_ENV
+from hydra_umc_semantic_planner.finite import is_finite
 
 VERIFIED = "verified"
 FAILED = "failed"
@@ -51,7 +51,7 @@ class GraspVerificationConfigError(ValueError):
 def _window(name: str, value: object) -> tuple[float, float] | None:
     if value is None:
         return None
-    if (not isinstance(value, (list, tuple)) or len(value) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in value)
+    if (not isinstance(value, (list, tuple)) or len(value) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not is_finite(v) for v in value)
             or value[0] > value[1]):
         raise GraspVerificationConfigError(f"grasp_verification.{name} must be null or [lowest, highest] with finite numbers, lowest first")
     return float(value[0]), float(value[1])
@@ -118,9 +118,9 @@ def _fresh_number(block: object, key: str, max_age_ms: int) -> tuple[float | Non
     if not isinstance(block, dict) or key not in block:
         return None, f"{key}_missing"
     value, age = block[key], block.get("age_ms")
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not is_finite(value):
         return None, f"{key}_not_a_number"
-    if isinstance(age, bool) or not isinstance(age, (int, float)) or not math.isfinite(age) or not 0 <= age <= max_age_ms:
+    if isinstance(age, bool) or not isinstance(age, (int, float)) or not is_finite(age) or not 0 <= age <= max_age_ms:
         return None, f"{key}_stale"
     return float(value), ""
 
@@ -171,6 +171,6 @@ def _vision(block: object, max_age_ms: int) -> bool | None:
     seen, age = block.get("object_in_gripper"), block.get("age_ms")
     if not isinstance(seen, bool):
         return None
-    if isinstance(age, bool) or not isinstance(age, (int, float)) or not math.isfinite(age) or not 0 <= age <= max_age_ms:
+    if isinstance(age, bool) or not isinstance(age, (int, float)) or not is_finite(age) or not 0 <= age <= max_age_ms:
         return None
     return seen
