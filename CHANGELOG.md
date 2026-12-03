@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+- **The refusals of a signed approval are covered by tests:** key files that cannot be used, a validity out of range, every signed field, a window that is too long, a different plan or robot, and the Ed25519 key files.
+
 ## [0.2.2] - The verdict after a grip never assumes success
 
 - **The verdict after a grip never assumes success (`POST /grasp/verify`, `grasp_verification`):** off by default (the route does not exist while it is off). The orchestrator sends what it measured (vacuum, width and current of the gripper, each with its age, and what the camera sees) and gets `verified` with the action `continue` only when every sensor the configuration asks for was read, fresh and inside its window; `failed` (`stop`) when a reading is outside its window or the camera says the object is not in the gripper, even when the sensors passed; and `unverified` (`stop`, or `ask_confirmation` with `on_unverified`) when a reading is missing, old or not a number, or when only the camera speaks and `allow_vision_only` is false. The reasons are stable codes. Tests drop every piece of good evidence and check that the action never becomes `continue`.
