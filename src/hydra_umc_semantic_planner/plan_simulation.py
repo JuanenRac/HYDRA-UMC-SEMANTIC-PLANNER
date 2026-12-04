@@ -28,6 +28,7 @@ from typing import Any
 from .primitives import GRIP, MOVE_TO, RELEASE, Params, Step
 from .recovery import CONFIG_ENV
 from .validation import REQUIRED_PARAMS, validate_step
+from hydra_umc_semantic_planner.finite import is_finite
 
 # Rule names, as they appear in a violation.
 RULE_PRIMITIVE = "unknown_primitive"
@@ -73,7 +74,7 @@ class SimulationPolicy:
             raise SimulationConfigError("plan_simulation.max_steps must be an integer from 1 to 10000")
         for name in ("speed_mm_s", "default_step_s"):
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not is_finite(value) or value <= 0:
                 raise SimulationConfigError(f"plan_simulation.{name} must be a number above 0")
 
 
@@ -154,7 +155,7 @@ def _ms(seconds: float) -> int:
 
 
 def _number(value: object, what: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not is_finite(value):
         raise PlanRequestError(f"{what} must be a finite number")
     return float(value)
 
