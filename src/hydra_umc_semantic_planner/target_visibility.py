@@ -23,7 +23,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 from hydra_umc_sdk.validation import ContractValidationError
@@ -182,9 +182,9 @@ class TargetVisibility:
         try:
             body = self._fetch(self.policy.url, self._token, self.policy.timeout_s)
             try:
-                validate_visible_detections(body)  # the closed VisibleDetections contract of the SDK: any other answer is no knowledge
+                validate_visible_detections(cast("dict[str, Any]", body))  # the closed VisibleDetections contract of the SDK: any other answer is no knowledge
             except ContractValidationError:
                 return VisibilityResult(False, "the vision service did not answer with a list of detections", targets)
-            return judge(body["detections"], targets, self.policy)
+            return judge(cast("dict[str, Any]", body)["detections"], targets, self.policy)
         except Exception as error:  # noqa: BLE001 - fail closed: whatever went wrong is a refusal
             return VisibilityResult(False, f"the vision check failed ({type(error).__name__})", targets)
