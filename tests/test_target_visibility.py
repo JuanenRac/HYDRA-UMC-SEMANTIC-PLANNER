@@ -75,6 +75,13 @@ def test_a_weak_detection_is_not_a_sighting() -> None:
     assert _check(weak, min_confidence=0.4).allowed is True
 
 
+def test_an_answer_outside_the_contract_of_the_sdk_is_refused_even_when_the_target_is_in_it() -> None:
+    seen = {"label": "housing", "confidence": 0.9, "age_ms": 1}
+    assert _check({"detections": [seen]}).allowed is True
+    assert _check({"detections": [seen], "extra": 1}).allowed is False
+    assert _check({"detections": [seen, {"label": "lid"}]}).allowed is False
+
+
 @pytest.mark.parametrize("body", [None, [], "text", {"detections": "x"}, {"detections": None}, {}, {"detections": [1, None, "a", {"label": 3}]},
                                   {"detections": [{"label": "housing", "confidence": True, "age_ms": 1}]},
                                   {"detections": [{"label": "housing", "confidence": "0.9", "age_ms": 1}]}])

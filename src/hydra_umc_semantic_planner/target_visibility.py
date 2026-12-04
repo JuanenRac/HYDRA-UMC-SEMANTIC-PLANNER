@@ -26,6 +26,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from hydra_umc_sdk.validation import ContractValidationError
+from hydra_umc_sdk.visible_detections import validate_visible_detections
+
 from .primitives import GRIP, INSPECT, Plan
 from .recovery import CONFIG_ENV
 
@@ -178,7 +181,10 @@ class TargetVisibility:
             return VisibilityResult(True, "", ())
         try:
             body = self._fetch(self.policy.url, self._token, self.policy.timeout_s)
-            detections = body.get("detections") if isinstance(body, dict) else None
-            return judge(detections, targets, self.policy)
+            try:
+                validate_visible_detections(body)  # the closed VisibleDetections contract of the SDK: any other answer is no knowledge
+            except ContractValidationError:
+                return VisibilityResult(False, "the vision service did not answer with a list of detections", targets)
+            return judge(body["detections"], targets, self.policy)
         except Exception as error:  # noqa: BLE001 - fail closed: whatever went wrong is a refusal
             return VisibilityResult(False, f"the vision check failed ({type(error).__name__})", targets)
