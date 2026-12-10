@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The SDK is pinned to its release 0.8.0.0:** every reference to HYDRA-UMC-SDK in this repository (dependency and workflows) names that tag.
+
 - **A timeout is no longer retried unless the caller says the step can be repeated (behaviour change):** a motion that gave no answer may have run, and repeating it can run it twice. `POST /recover` now answers `ESCALATE_TO_OPERATOR` for `TIMEOUT`; with `"repeatable": true` (`recover --repeatable`) it offers one retry, as before.
 
 - **The limit of automatic retries holds even when the caller does not count:** `POST /recover` took `attempt` from the caller, so one that always sent 1 was offered a retry every time. The service now counts the reports of each component and error code for `recovery.attempt_window_s` seconds (600 by default; 0 turns it off) and uses the larger number; a reported success starts the count again.
