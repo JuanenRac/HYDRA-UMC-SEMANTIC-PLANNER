@@ -24,11 +24,11 @@ from .approval import PlanApproval, propose, release_for_execution
 from .approval_signing import SignedApproval, verify_approval
 from .decompose import MAX_GOAL_CHARS, decompose_goal
 from .docs_qa import DocsQaClient
-from .failure_memory import OUTCOMES, FailureMemory, OutcomeError
+from .failure_memory import OUTCOME_SUCCESS, OUTCOMES, FailureMemory, OutcomeError
 from .operation import plan_as_operation
 from .plan_simulation import PlanRequestError, SimulationPolicy, simulate_plan
 from .plan_trajectory import ReplicaClient, TrajectoryPolicy, TrajectoryServiceError, check_plan_trajectory
-from .recovery import FailureContext, RecoveryPolicy, propose_recovery
+from .recovery import AttemptCounter, FailureContext, RecoveryPolicy, propose_recovery
 from .grasp_verification import GraspVerificationPolicy, verify_grasp
 from .safety_gate import SafetyGate
 from .target_visibility import TargetVisibility
@@ -406,6 +406,8 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
         if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 1:
             _write_error(self, 400, "attempt must be an integer of at least 1")
             return
+        # the caller's count is not enough on its own: a caller that never raises it would be offered a retry for ever
+        attempt = max(attempt, self.server.attempts.count(component, error_code))
         failure = FailureContext(component=component, error_code=error_code, detail=detail, attempt=attempt)
         memory = self.server.memory
         strategy = memory.propose(failure, self.server.policy) if memory is not None else propose_recovery(failure, self.server.policy)
@@ -430,6 +432,8 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
         except OutcomeError as error:
             _write_error(self, 400, f"{error}; outcome is one of {', '.join(OUTCOMES)}" if "outcome" in str(error) else str(error))
             return
+        if fields[3] == OUTCOME_SUCCESS:
+            self.server.attempts.forget(fields[0], fields[1])
         _write_json(self, 200, {"recorded": True, "entries": self.server.memory.size()})  # type: ignore[union-attr]
 
 
@@ -473,6 +477,7 @@ class SemanticPlannerServer(ThreadingHTTPServer):
         self.approval_key = approval_key
         self.robot_id = robot_id
         self.policy = policy if policy is not None else RecoveryPolicy()
+        self.attempts = AttemptCounter(self.policy.attempt_window_s)
         self.role = role
         # Off by default: with the switch off POST /plan/simulate does not exist (404), exactly as before it was added.
         self.simulation = simulation if simulation is not None else SimulationPolicy()

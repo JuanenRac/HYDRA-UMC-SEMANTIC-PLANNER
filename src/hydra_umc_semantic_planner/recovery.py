@@ -17,6 +17,9 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,7 +49,8 @@ class FailureContext:
     error_code: str
     detail: str = ""
     # 1 the first time this component reports the failure, 2 the second, and
-    # so on. The caller owns the count; recovery itself keeps no memory.
+    # so on. The rules keep no memory of their own; the service also counts
+    # (`AttemptCounter`) and takes the larger of the two.
     attempt: int = 1
 
 
@@ -72,8 +76,12 @@ class RecoveryPolicy:
     """Recovery settings; they come from the configuration file, never from the code."""
 
     out_of_range_action: str = ABORT
+    # how long the service remembers that a component reported a failure, to count the attempts itself; 0 takes only the caller's count
+    attempt_window_s: float = 600.0
 
     def __post_init__(self) -> None:
+        if isinstance(self.attempt_window_s, bool) or not isinstance(self.attempt_window_s, (int, float)) or not 0 <= self.attempt_window_s <= 86_400:
+            raise PolicyError("attempt_window_s must be a number of seconds from 0 to 86400")
         if self.out_of_range_action not in OUT_OF_RANGE_ACTIONS:
             raise PolicyError(
                 f"out_of_range_action must be one of {', '.join(OUT_OF_RANGE_ACTIONS)}, got {self.out_of_range_action!r}"
@@ -97,7 +105,37 @@ def load_policy(path: str | os.PathLike[str] | None = None) -> RecoveryPolicy:
     action = recovery.get("out_of_range_action", ABORT)
     if not isinstance(action, str):
         raise PolicyError("out_of_range_action must be text")
-    return RecoveryPolicy(out_of_range_action=action.strip().upper())
+    return RecoveryPolicy(out_of_range_action=action.strip().upper(), attempt_window_s=recovery.get("attempt_window_s", 600.0))
+
+
+class AttemptCounter:
+    """How many times each component reported each failure lately, counted by the service.
+
+    A caller that always says `attempt: 1` would be offered the same retry for ever. A report counts for `window_s` seconds after the
+    last one of its kind; a success reported for that component and code starts the count again. At most `max_keys` are held (the one
+    heard longest ago goes first)."""
+
+    def __init__(self, window_s: float, clock: Callable[[], float] = time.monotonic, max_keys: int = 1024) -> None:
+        self.window_s, self._clock, self._max_keys = window_s, clock, max_keys
+        self._lock = threading.Lock()
+        self._seen: dict[tuple[str, str], tuple[int, float]] = {}
+
+    def count(self, component: str, error_code: str) -> int:
+        """Records one report and returns how many there have been, this one included (1 when the counting is off)."""
+        if not self.window_s:
+            return 1
+        with self._lock:
+            now = self._clock()
+            times, last = self._seen.pop((component, error_code), (0, now))
+            times = times + 1 if now - last <= self.window_s else 1
+            while len(self._seen) >= self._max_keys:
+                del self._seen[next(iter(self._seen))]
+            self._seen[(component, error_code)] = (times, now)
+            return times
+
+    def forget(self, component: str, error_code: str) -> None:
+        with self._lock:
+            self._seen.pop((component, error_code), None)
 
 
 # A real, explicit lookup - ESTOP_ACTIVE and UNSUPPORTED always escalate to

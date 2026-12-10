@@ -41,6 +41,7 @@ file given with `--config` (`recover`, `serve`) or named by the variable
 | Key | Values | Default |
 |---|---|---|
 | `recovery.out_of_range_action` | `ABORT`, `SWAP_TOOL` | `ABORT` |
+| `recovery.attempt_window_s` | seconds the service remembers a failure to count the attempts itself (`0`: only the caller's `attempt`) | `600` |
 
 `ABORT` stops the action: a motion beyond the real limits of the tool is not
 retried by itself. `SWAP_TOOL` restores the earlier contract for installations
