@@ -36,6 +36,7 @@ from .symbolic import SymbolicPolicy
 from .used_approvals import UsedApprovals
 from .validation import validate_plan
 from .voice_intents import VoiceIntentPolicy, goal_for_intent
+from .host_guard import HostGuardMixin
 
 
 def _write_json(handler: BaseHTTPRequestHandler, status: int, payload: object) -> None:
@@ -87,7 +88,7 @@ def _read_json_body(handler: BaseHTTPRequestHandler) -> dict:
     return parsed
 
 
-class Handler(HealthRouteMixin, MetricsHandlerMixin, BaseHTTPRequestHandler):
+class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPRequestHandler):
     server: "SemanticPlannerServer"
     metrics_service = "hydra-umc-semantic-planner"
     metrics_version = __version__

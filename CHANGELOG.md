@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A web page can no longer use this service through the browser of its own machine:** with no token configured, a page opened on the same computer could point its domain at 127.0.0.1 (DNS rebinding) and read from and post to the API. While the service listens on loopback with no token, a request whose `Host` or `Origin` header does not name this machine now gets `421`; `HYDRA_UMC_SEMANTIC_PLANNER_ALLOWED_HOSTS` lists other names to accept (comma separated). A service with a token is not affected.
+
 - **The visibility check reads the answer of the vision service with the `VisibleDetections` contract of the SDK** (pinned to 0.7.9): an answer with unknown fields or a detection that does not follow the contract is refused whole. The check stays off as shipped.
 
 - **An integer too large for a float is refused instead of failing with an overflow:** JSON allows integers of any size, and the check for a finite number raised an overflow error in the grasp verification, the plan simulation, the plan trajectory and the claims of a signed token.
