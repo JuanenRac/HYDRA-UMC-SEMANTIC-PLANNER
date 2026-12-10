@@ -48,7 +48,7 @@ class ServiceTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
 
         def recover() -> str:
-            body = json.dumps({"component": "arm", "error_code": TIMEOUT, "attempt": 1}).encode()
+            body = json.dumps({"component": "arm", "error_code": TIMEOUT, "attempt": 1, "repeatable": True}).encode()
             request = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/recover", data=body, headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(request, timeout=5) as response:
                 return json.load(response)["action"]

@@ -28,7 +28,7 @@ from hydra_umc_sdk.mcu_errors import (
     ESCALATE_TO_OPERATOR,
     INCREASE_PRESSURE,  # noqa: F401 - re-exported for the callers and tests of this module
     MCU_ERROR_CODES,
-    RETRY,  # noqa: F401
+    RETRY,
     SWAP_TOOL,
     default_mcu_error_action,
 )
@@ -52,6 +52,9 @@ class FailureContext:
     # so on. The rules keep no memory of their own; the service also counts
     # (`AttemptCounter`) and takes the larger of the two.
     attempt: int = 1
+    # the caller's word that running the step that timed out a second time does no harm. A motion is not: it may have
+    # run already, so without this a TIMEOUT is never retried
+    repeatable: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,7 +146,7 @@ class AttemptCounter:
 # own safety rule that IA/UI never overrides a physical safety condition.
 _REASONS: dict[str, str] = {
     GRIP_LOST_SEAL: "vacuum seal lost - increasing gripper pressure before a retry",
-    TIMEOUT: "no response within the deadline - a single retry is safe",
+    TIMEOUT: "no response within the deadline and the caller says the step can be repeated - a single retry",
     OUT_OF_RANGE: "requested motion exceeds this tool's real limits - the action is aborted, not retried",
     TOOL_INCOMPATIBLE: "the mounted tool cannot perform this action - swap for a compatible one",
     INVALID_STATE: "the component reported a state this plan didn't account for",
@@ -162,6 +165,11 @@ _RULES: dict[str, RecoveryStrategy] = {
 # person has to look at it.
 MAX_AUTOMATIC_ATTEMPTS: dict[str, int] = {TIMEOUT: 1, GRIP_LOST_SEAL: 3}
 
+
+_NOT_REPEATABLE = RecoveryStrategy(
+    ESCALATE_TO_OPERATOR,
+    "no response within the deadline - the step may have run, so it is not repeated: stop and let a person look",
+)
 
 _LEGACY_OUT_OF_RANGE = RecoveryStrategy(
     SWAP_TOOL, "requested motion exceeds this tool's real limits - a different tool may not"
@@ -183,7 +191,10 @@ def propose_recovery(failure: FailureContext, policy: RecoveryPolicy | None = No
             ESCALATE_TO_OPERATOR,
             f"{failure.error_code} repeated {failure.attempt} times - automatic recovery is limited to {limit}",
         )
-    return _RULES.get(
+    strategy = _RULES.get(
         failure.error_code,
         RecoveryStrategy(ESCALATE_TO_OPERATOR, f"unrecognized error code: {failure.error_code}"),
     )
+    if failure.error_code == TIMEOUT and strategy.action == RETRY and not failure.repeatable:
+        return _NOT_REPEATABLE
+    return strategy

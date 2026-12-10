@@ -400,6 +400,10 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
             return
         detail = body.get("detail", "")
         attempt = body.get("attempt", 1)
+        repeatable = body.get("repeatable", False)
+        if not isinstance(repeatable, bool):
+            _write_error(self, 400, "repeatable must be true or false")
+            return
         if not isinstance(detail, str):
             _write_error(self, 400, "detail must be text")
             return
@@ -408,7 +412,7 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
             return
         # the caller's count is not enough on its own: a caller that never raises it would be offered a retry for ever
         attempt = max(attempt, self.server.attempts.count(component, error_code))
-        failure = FailureContext(component=component, error_code=error_code, detail=detail, attempt=attempt)
+        failure = FailureContext(component=component, error_code=error_code, detail=detail, attempt=attempt, repeatable=repeatable)
         memory = self.server.memory
         strategy = memory.propose(failure, self.server.policy) if memory is not None else propose_recovery(failure, self.server.policy)
         answer = asdict(strategy)

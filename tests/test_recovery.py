@@ -27,10 +27,9 @@ def test_grip_lost_seal_increases_pressure() -> None:
     assert strategy.action == INCREASE_PRESSURE
 
 
-def test_timeout_retries() -> None:
-    strategy = propose_recovery(FailureContext(component="mcu", error_code=TIMEOUT))
-
-    assert strategy.action == RETRY
+def test_a_timeout_retries_only_when_the_caller_says_the_step_can_be_repeated() -> None:
+    assert propose_recovery(FailureContext(component="mcu", error_code=TIMEOUT)).action == ESCALATE_TO_OPERATOR
+    assert propose_recovery(FailureContext(component="mcu", error_code=TIMEOUT, repeatable=True)).action == RETRY
 
 
 def test_tool_incompatible_swaps_tool() -> None:
@@ -63,8 +62,8 @@ def test_unknown_error_code_escalates_conservatively() -> None:
 def test_a_repeated_timeout_escalates_instead_of_retrying_forever():
     from hydra_umc_semantic_planner.recovery import ESCALATE_TO_OPERATOR, RETRY, TIMEOUT, FailureContext, propose_recovery
 
-    assert propose_recovery(FailureContext("arm", TIMEOUT)).action == RETRY
-    assert propose_recovery(FailureContext("arm", TIMEOUT, attempt=2)).action == ESCALATE_TO_OPERATOR
+    assert propose_recovery(FailureContext("arm", TIMEOUT, repeatable=True)).action == RETRY
+    assert propose_recovery(FailureContext("arm", TIMEOUT, attempt=2, repeatable=True)).action == ESCALATE_TO_OPERATOR
 
 
 def test_gripper_pressure_is_only_raised_a_bounded_number_of_times():

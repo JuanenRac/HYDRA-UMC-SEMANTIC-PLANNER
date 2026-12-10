@@ -12,7 +12,7 @@ from hydra_umc_sdk import mcu_errors
 
 def test_every_code_of_the_sdk_vocabulary_has_the_same_default_action() -> None:
     for entry in mcu_errors.MCU_ERROR_CODES:
-        strategy = recovery.propose_recovery(recovery.FailureContext(component="x", error_code=entry.code))
+        strategy = recovery.propose_recovery(recovery.FailureContext(component="x", error_code=entry.code, repeatable=True))
         assert strategy.action == entry.default_action, entry.code
 
 

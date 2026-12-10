@@ -225,9 +225,11 @@ default, matching the `systemd/hydra-umc-semantic-planner.service` unit.
 * **Deployment profile versus development.** `configs/semantic-planner.json` (development) keeps `safety_gate.enabled` at `false`. `configs/deploy-cm5.json` (deployment, selected with the variable `HYDRA_UMC_SEMANTIC_PLANNER_CONFIG`, as the systemd unit does) turns it on, reads the key from `/etc/hydra-umc/safety-state.key` and sets `safety_gate.start_without_key` to `true`: with the key missing the planner starts, `POST /decompose` and the proposals work, and `POST /release` answers `{"released": false, "reason": "safety gate: the safety gate cannot verify verdicts: ..."}`.
 * **Export of the memory of recoveries** (off by default; `failure_memory.export` in the configuration file: `enabled`, `url`, `token_file`, `allow_plaintext`, `source_id`, `kind`, `timeout_s`, `queue_max`, `retries`, `retry_delay_s`, `load_on_start`). Sends `POST /ingest/batch` samples (kind `recovery_outcome`, field `component/error_code/action`, value 1 for SUCCESS and 0 for FAILURE) to a local HYDRA-UMC-DATALAKE and, at start, reads the failures back with `GET /query`; what is read is validated record by record and can only make a recovery more cautious.
 * **`POST /recover`** — body `{"component": "...", "error_code": "...",
-  "detail": "...", "attempt": 1}` (`detail` and `attempt` optional; `attempt` is
-  how many times this failure was reported, and `TIMEOUT` / `GRIP_LOST_SEAL`
-  escalate to the operator after 1 / 3 automatic attempts). Responds `200` with the real
+  "detail": "...", "attempt": 1, "repeatable": false}` (all but the first two
+  optional; `attempt` is how many times this failure was reported, and `TIMEOUT` /
+  `GRIP_LOST_SEAL` escalate to the operator after 1 / 3 automatic attempts; a
+  `TIMEOUT` is only retried at all with `repeatable: true`, because a motion that
+  gave no answer may have run). Responds `200` with the real
   `RecoveryStrategy`. Either route responds `400` with
   `{"error": "..."}` for a malformed JSON body or a missing required
   field.

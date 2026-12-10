@@ -20,7 +20,7 @@ private design document to encode or interpret a recovery request.
 | `OUT_OF_RANGE` | The request exceeds the declared tool range. | `ABORT` (`SWAP_TOOL` by configuration) |
 | `ESTOP_ACTIVE` | A physical emergency stop is active. | `ESCALATE_TO_OPERATOR` |
 | `TOOL_INCOMPATIBLE` | The mounted tool cannot perform the request. | `SWAP_TOOL` |
-| `TIMEOUT` | No response arrived before the declared deadline. | `RETRY` once |
+| `TIMEOUT` | No response arrived before the declared deadline. | `ESCALATE_TO_OPERATOR`; `RETRY` once only when the caller says the step is `repeatable` |
 | `UNSUPPORTED` | The downstream component does not implement the request. | `ESCALATE_TO_OPERATOR` |
 | `GRIP_LOST_SEAL` | A declared gripper vacuum seal was lost. | `INCREASE_PRESSURE`, then evaluate again |
 

@@ -108,12 +108,12 @@ def _memory(clock: Clock | None = None, **kwargs) -> FailureMemory:
 
 def test_memory_only_makes_recovery_more_cautious() -> None:
     memory = _memory()
-    failure = FailureContext("gripper-1", "TIMEOUT")
+    failure = FailureContext("gripper-1", "TIMEOUT", repeatable=True)
     assert memory.propose(failure).action == RETRY
     for _ in range(3):
         memory.record("gripper-1", "TIMEOUT", "RETRY", "FAILURE")
     assert memory.propose(failure).action == ESCALATE_TO_OPERATOR
-    assert memory.propose(FailureContext("gripper-2", "TIMEOUT")).action == RETRY  # another component is unaffected
+    assert memory.propose(FailureContext("gripper-2", "TIMEOUT", repeatable=True)).action == RETRY  # another component is unaffected
     memory.record("gripper-1", "TIMEOUT", "RETRY", "SUCCESS")
     assert memory.propose(failure).action == RETRY  # one success is enough to keep the default
     # an escalation or an abort is never relaxed
@@ -193,7 +193,7 @@ def test_outcome_route_is_absent_while_the_memory_is_off() -> None:
 
 def test_http_memory_changes_the_next_recover() -> None:
     with _serve(memory=_memory()) as base:
-        body = {"component": "gripper-1", "error_code": "TIMEOUT"}
+        body = {"component": "gripper-1", "error_code": "TIMEOUT", "repeatable": True}
         assert _post(base, "/recover", body)[1]["action"] == RETRY
         for _ in range(3):
             status, answer = _post(base, "/recover/outcome", {**body, "action": "RETRY", "outcome": "FAILURE"})

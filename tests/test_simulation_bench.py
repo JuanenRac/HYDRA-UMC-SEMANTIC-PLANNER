@@ -240,14 +240,14 @@ class _Clock:
 def test_a_component_that_keeps_failing_the_same_recovery_is_handed_to_a_person_and_a_success_gives_the_default_back() -> None:
     clock = _Clock()
     memory = FailureMemory(FailureMemoryPolicy(enabled=True, min_failures=3), clock)
-    failure = FailureContext("gripper-1", "TIMEOUT")
+    failure = FailureContext("gripper-1", "TIMEOUT", repeatable=True)
     first = memory.propose(failure)
     assert first.action != ESCALATE_TO_OPERATOR
     for _ in range(3):
         memory.record("gripper-1", "TIMEOUT", first.action, "FAILURE")
         clock.now += 1
     assert memory.propose(failure).action == ESCALATE_TO_OPERATOR
-    assert memory.propose(FailureContext("gripper-2", "TIMEOUT")).action == first.action  # another component is untouched
+    assert memory.propose(FailureContext("gripper-2", "TIMEOUT", repeatable=True)).action == first.action  # another component is untouched
     memory.record("gripper-1", "TIMEOUT", first.action, "SUCCESS")
     assert memory.propose(failure).action == first.action
 

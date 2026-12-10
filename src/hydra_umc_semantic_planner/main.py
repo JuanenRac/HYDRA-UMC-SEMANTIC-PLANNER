@@ -82,13 +82,13 @@ def _run_decompose(goal: str) -> int:
     return 0
 
 
-def _run_recover(component: str, error_code: str, detail: str, config: str | None = None) -> int:
+def _run_recover(component: str, error_code: str, detail: str, config: str | None = None, repeatable: bool = False) -> int:
     try:
         policy = load_policy(config)
     except PolicyError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    failure = FailureContext(component=component, error_code=error_code, detail=detail)
+    failure = FailureContext(component=component, error_code=error_code, detail=detail, repeatable=repeatable)
     strategy = propose_recovery(failure, policy)
     print(f"Failure: {component} reported {error_code}" + (f" ({detail})" if detail else ""))
     print(f"Recovery: {strategy.action} - {strategy.reason}")
@@ -209,6 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     recover_parser.add_argument("--component", required=True, help="Component that reported the failure.")
     recover_parser.add_argument("--error-code", required=True, help="Structured error code (e.g. TIMEOUT).")
     recover_parser.add_argument("--detail", default="", help="Optional human-readable detail.")
+    recover_parser.add_argument("--repeatable", action="store_true", help="The step that timed out can be run a second time without harm; without this a TIMEOUT escalates to the operator.")
     recover_parser.add_argument("--config", default=None, help="Configuration file with the recovery policy (default: the file named by HYDRA_UMC_SEMANTIC_PLANNER_CONFIG, else the safe defaults).")
 
     serve_parser = subparsers.add_parser(
