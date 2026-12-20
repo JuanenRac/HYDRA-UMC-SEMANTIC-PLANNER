@@ -1,3 +1,5 @@
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """plan_approval.single_use: a signed approval that released a plan is not taken a second time."""
 from __future__ import annotations
 
