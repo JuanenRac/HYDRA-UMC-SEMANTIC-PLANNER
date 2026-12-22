@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - The name and e-mail of the author are now in the file headers.
 
+### Tests
+
+- **Edge tests for the trajectory check:** values that are not objects, NaN, infinity and booleans in the starting joints, the orientations and every policy value; the refusals and the odd answers of the physics replica (a pose without a usable rotation, joints that are not numbers, violations that are not a list, a `complete` or `ok` that is not the boolean `true`); the segment named for each kind of sample index; the limit of moves; the configuration file read from the environment; and the HTTP client (error answers, a redirect never followed, an answer that is not a JSON object, the size limit, a replica that does not answer). The module is now covered at 99 %.
+
 ## [0.2.4] - Hardening and fixes
 
 - **The SDK is pinned to its release 0.8.0.1:** every reference to HYDRA-UMC-SDK in this repository (dependency pins, workflow downloads and the lock file where there is one) names the tag v0.8.0.1.
