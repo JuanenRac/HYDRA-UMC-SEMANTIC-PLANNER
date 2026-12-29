@@ -29,7 +29,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **Safety and security status:** this ecosystem is not a certified safety system. There is no hardware E-STOP path, no firmware-enforced limits or interlocks and no verified motion command yet; firmware images are checked with CRC-32 and an Ed25519 signature, and a release build refuses the published development keys (the URTC bootloaders behind the relay no longer take a shared key: the main board verifies an Ed25519 record against a table of public keys, and an expansion board installs an image only when the main board has confirmed that exact image to it); TLS and mutual TLS are optional and off by default; no custom board has been populated or tested yet. Read the [security baseline](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/SECURITY_BASELINE.md) and the [threat model](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/THREAT_MODEL.md) before relying on any statement here for the safety of a person.
+> **Safety and security status:** this ecosystem is not a certified safety system. There is no hardware E-STOP path, no firmware-enforced limits or interlocks; motion commands have moved real machines only on a 3D printer and a pick and place machine (not on a CNC or a laser), and no stop here is a safety function; firmware images are checked with CRC-32 and an Ed25519 signature, and a release build refuses the published development keys (the URTC bootloaders behind the relay no longer take a shared key: the main board verifies an Ed25519 record against a table of public keys, and an expansion board installs an image only when the main board has confirmed that exact image to it); TLS and mutual TLS are optional and off by default; no custom board has been populated or tested yet. Read the [security baseline](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/SECURITY_BASELINE.md) and the [threat model](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/THREAT_MODEL.md) before relying on any statement here for the safety of a person.
 
 ---
 
@@ -186,6 +186,16 @@ service into `docker-compose.yml` alongside its three siblings
 
 **A plan as an Operation.** `POST /decompose` also answers with `operation`: the proposal expressed as the common Operation of the SDK (`kind` `execute_plan`, `status` `received`, the `target` and `priority` of the request, the steps, the goal and the fingerprint in `params`; the same plan is the same `operation_id`). It is the shape that the orchestrator and the job dispatcher take as a mission or a job. It releases nothing: `executable` stays `false` until `POST /release`.
 
+## 🖼️ Screenshots
+
+Captured on a test bench with made-up sample data and no real installation behind them.
+
+<p align="center">
+  <img src="images/screenshots/decompose.png" alt="Plan and recovery" width="100%">
+</p>
+
+<p align="center"><em>A goal broken down into steps, and what to do when a step times out.</em></p>
+
 ## 🔒 Security & Safety
 
 Approvals are signed by default: `serve` needs `plan_approval.key_file` and `plan_approval.robot_id` (or `--approval-key-file FILE --robot-id ROBOT`) and makes `POST /release` require `robot_id`, `issued_at_ms`, `expires_at_ms` and an HMAC-SHA256 (or, with `plan_approval.algorithm` set to `Ed25519`, an Ed25519) `signature` over the plan fingerprint, the approver, the robot and a time window of one hour at most, so an unsigned, altered, expired or other-robot approval releases nothing; `sign-approval` produces the fields. The key (at least 16 bytes) lives in a file of the installation, never in the repository; `plan_approval.require_signed` set to `false` is a switch for development only. The approval is also made by a person who is signed in: with the identity of HYDRA-UMC-SERVER (`--identity-key-file`), `POST /release` needs the signed token of an operator or an administrator and `approved_by` must be that person; without the key every release is refused with the reason. `plan_approval.require_identity` set to `false` relaxes this (a bench without the SERVER). An administrator can change it while the planner runs (`GET`/`POST /settings`, with a confirmation to relax it), and STUDIO shows the switch.
@@ -312,7 +322,7 @@ HYDRA-UMC-SEMANTIC-PLANNER/
 │   └── approval.py                   What must be true before a plan may reach an executing layer
 ├── tests/                            Real tests: decomposition, recovery, validation, api, property tests, end-to-end CLI
 ├── docs/                             Documentation and knowledge base
-├── images/                           Media and diagrams
+├── images/                           README banner and screenshots
 ├── configs/                          configuration of the recovery policy
 ├── systemd/                          service unit
 ├── tools/                            project tools and CI checks
