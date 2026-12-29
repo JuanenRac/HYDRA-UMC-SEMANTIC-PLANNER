@@ -29,7 +29,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **Estado de segurança (safety e security):** este ecossistema não é um sistema de segurança certificado. Ainda não existe um caminho de E-STOP por hardware, nem limites ou interlocks impostos pelo firmware, nem um comando de movimento verificado; as imagens de firmware são verificadas com CRC-32 e uma assinatura Ed25519, e uma compilação de versão recusa as chaves de desenvolvimento publicadas (os bootloaders do URTC atrás do relé já não usam uma chave partilhada: a placa principal verifica um registo Ed25519 contra uma tabela de chaves públicas, e uma placa de expansão só instala uma imagem quando a placa principal lhe confirmou essa imagem exata); TLS e TLS mútuo são opcionais e estão desativados por defeito; nenhuma placa própria foi ainda montada ou testada. Leia a [base de segurança](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/SECURITY_BASELINE.md) e o [modelo de ameaças](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/THREAT_MODEL.md) antes de confiar em qualquer afirmação aqui para a segurança de uma pessoa.
+> **Estado de segurança (safety e security):** este ecossistema não é um sistema de segurança certificado. Ainda não existe um caminho de E-STOP por hardware, nem limites ou interlocks impostos pelo firmware; os comandos de movimento só moveram máquinas reais numa impressora 3D e numa máquina pick and place (não numa CNC nem num laser), e nenhuma paragem aqui é uma função de segurança; as imagens de firmware são verificadas com CRC-32 e uma assinatura Ed25519, e uma compilação de versão recusa as chaves de desenvolvimento publicadas (os bootloaders do URTC atrás do relé já não usam uma chave partilhada: a placa principal verifica um registo Ed25519 contra uma tabela de chaves públicas, e uma placa de expansão só instala uma imagem quando a placa principal lhe confirmou essa imagem exata); TLS e TLS mútuo são opcionais e estão desativados por defeito; nenhuma placa própria foi ainda montada ou testada. Leia a [base de segurança](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/SECURITY_BASELINE.md) e o [modelo de ameaças](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/THREAT_MODEL.md) antes de confiar em qualquer afirmação aqui para a segurança de uma pessoa.
 
 ---
 
@@ -184,6 +184,16 @@ serviço no `docker-compose.yml` a par dos seus três irmãos
 
 **Um plano como Operation.** `POST /decompose` responde também com `operation`: a proposta expressa como a Operation comum do SDK (`kind` `execute_plan`, `status` `received`, o `target` e a `priority` do pedido, os passos, o objetivo e a impressão digital em `params`; o mesmo plano é o mesmo `operation_id`). É a forma que o orquestrador e o despachante de trabalhos aceitam como missão ou como trabalho. Não liberta nada: `executable` continua `false` até `POST /release`.
 
+## 🖼️ Capturas de ecrã
+
+Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer instalação real por trás.
+
+<p align="center">
+  <img src="images/screenshots/decompose.png" alt="Plano e recuperação" width="100%">
+</p>
+
+<p align="center"><em>Um objetivo dividido em passos e o que fazer quando um passo excede o prazo.</em></p>
+
 ## 🔒 Segurança e proteção
 
 As aprovações são assinadas por predefinição: `serve` precisa de `plan_approval.key_file` e `plan_approval.robot_id` (ou de `--approval-key-file FICHEIRO --robot-id ROBOT`) e faz com que `POST /release` exija `robot_id`, `issued_at_ms`, `expires_at_ms` e uma `signature` HMAC-SHA256 (ou Ed25519, com `plan_approval.algorithm` definido como `Ed25519`) sobre a impressão digital do plano, o aprovador, o robô e uma janela de tempo de uma hora no máximo, pelo que uma aprovação sem assinatura, alterada, expirada ou de outro robô não liberta nada; `sign-approval` produz os campos. A chave (pelo menos 16 bytes) fica num ficheiro da instalação, nunca no repositório; `plan_approval.require_signed` em `false` é um interruptor apenas para desenvolvimento. A aprovação é também dada por uma pessoa com sessão iniciada: com a identidade do HYDRA-UMC-SERVER (`--identity-key-file`), `POST /release` exige o token assinado de um operador ou administrador e `approved_by` tem de ser essa pessoa; sem a chave, toda a libertação é recusada com o motivo. `plan_approval.require_identity` em `false` relaxa isto (uma bancada sem o SERVER). Um administrador pode alterá-lo com o planeador em execução (`GET`/`POST /settings`, com confirmação para o relaxar) e o STUDIO mostra o interruptor.
@@ -310,7 +320,7 @@ HYDRA-UMC-SEMANTIC-PLANNER/
 │   └── approval.py                   O que tem de ser verdade antes de um plano chegar a uma camada que executa
 ├── tests/                            Testes reais: decomposição, recuperação, validação, api, testes de propriedades, CLI de ponta a ponta
 ├── docs/                             Documentação e base de conhecimento
-├── images/                           Multimédia e diagramas
+├── images/                           Banner e capturas do README
 ├── configs/                          configuração da política de recuperação
 ├── systemd/                          unidade de serviço
 ├── tools/                            ferramentas do projeto e verificações da CI

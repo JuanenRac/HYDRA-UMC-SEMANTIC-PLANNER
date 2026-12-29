@@ -1,0 +1,27 @@
+{
+  "screens": [
+    {
+      "file": "decompose.png",
+      "alt": {
+        "en": "Plan and recovery",
+        "es": "Plan y recuperación",
+        "fr": "Plan et reprise",
+        "it": "Piano e ripristino",
+        "de": "Plan und Wiederherstellung",
+        "zh": "规划与恢复",
+        "ja": "計画と復旧",
+        "pt": "Plano e recuperação"
+      },
+      "caption": {
+        "en": "A goal broken down into steps, and what to do when a step times out.",
+        "es": "Un objetivo dividido en pasos, y qué hacer cuando un paso agota su plazo.",
+        "fr": "Un objectif découpé en étapes, et que faire quand une étape dépasse son délai.",
+        "it": "Un obiettivo suddiviso in passi, e cosa fare quando un passo va in timeout.",
+        "de": "Ein Ziel, in Schritte zerlegt, und was bei einer Zeitüberschreitung eines Schritts zu tun ist.",
+        "zh": "将目标分解为步骤，以及某步超时时的处理。",
+        "ja": "目標を手順に分解し、手順がタイムアウトしたときの対応を示します。",
+        "pt": "Um objetivo dividido em passos e o que fazer quando um passo excede o prazo."
+      }
+    }
+  ]
+}

@@ -29,7 +29,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **安全与安防现状:**本生态系统不是经认证的安全系统。目前尚无硬件 E-STOP 通路,没有由固件强制执行的限位或联锁,也没有经过验证的运动指令;固件映像使用 CRC-32 和 Ed25519 签名校验,发布构建会拒绝已公开的开发密钥(中继之后的 URTC 引导程序不再使用共享密钥:主板用公钥表校验 Ed25519 记录,扩展板只有在主板确认了该确切映像之后才会安装它);TLS 与双向 TLS 均为可选项,默认关闭;自制电路板尚未组装或测试。在依赖此处任何说法来保障人身安全之前,请先阅读[安全基线](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/SECURITY_BASELINE.md)和[威胁模型](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/THREAT_MODEL.md)。
+> **安全与安防现状:**本生态系统不是经认证的安全系统。目前尚无硬件 E-STOP 通路,没有由固件强制执行的限位或联锁;运动指令仅在一台 3D 打印机和一台贴片机上驱动过真实机器(未在 CNC 或激光机上),这里的任何停止都不是安全功能;固件映像使用 CRC-32 和 Ed25519 签名校验,发布构建会拒绝已公开的开发密钥(中继之后的 URTC 引导程序不再使用共享密钥:主板用公钥表校验 Ed25519 记录,扩展板只有在主板确认了该确切映像之后才会安装它);TLS 与双向 TLS 均为可选项,默认关闭;自制电路板尚未组装或测试。在依赖此处任何说法来保障人身安全之前,请先阅读[安全基线](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/SECURITY_BASELINE.md)和[威胁模型](https://github.com/JuanenRac/HYDRA-UMC-DOCS/blob/main/docs/THREAT_MODEL.md)。
 
 ---
 
@@ -133,6 +133,16 @@ flowchart TB
 * **为何 `decompose_goal()` 使用固定的随机种子进行 fuzz 测试，而不是使用 `hypothesis`。** 本项目（与生态系统的其余部分一样）仅依赖标准库 —— 一个对数百个合成目标可重现、带种子的 `random.Random` 循环，在不引入新依赖的情况下，获得了同样的真实属性（从不崩溃，从不返回格式错误的计划）。
 
 **作为 Operation 的计划。** `POST /decompose` 还会返回 `operation`：把提案表示为 SDK 通用的 Operation（`kind` 为 `execute_plan`，`status` 为 `received`，请求中的 `target` 和 `priority`，`params` 中的步骤、目标和指纹；相同的计划对应相同的 `operation_id`）。编排器和作业调度器把它当作任务或作业接收。它不放行任何东西：在 `POST /release` 之前 `executable` 保持 `false`。
+
+## 🖼️ 屏幕截图
+
+在测试台上使用虚构的示例数据截取，背后没有真实的安装。
+
+<p align="center">
+  <img src="images/screenshots/decompose.png" alt="规划与恢复" width="100%">
+</p>
+
+<p align="center"><em>将目标分解为步骤，以及某步超时时的处理。</em></p>
 
 ## 🔒 安全与防护
 
@@ -246,7 +256,7 @@ HYDRA-UMC-SEMANTIC-PLANNER/
 │   └── approval.py                   计划到达执行层之前必须满足的条件
 ├── tests/                            真实测试：分解、恢复、验证、api、属性测试、端到端 CLI
 ├── docs/                             文档与知识库
-├── images/                           媒体与图表
+├── images/                           README 横幅和截图
 ├── configs/                          恢复策略配置
 ├── systemd/                          服务单元
 ├── tools/                            项目工具和 CI 检查
