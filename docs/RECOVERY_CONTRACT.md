@@ -56,3 +56,10 @@ that rely on it. Any other value is refused and the command exits with an error.
   which is now `ABORT` and can be set back to `SWAP_TOOL` in the configuration.
 - Callers must treat an unknown code as unsafe and await an operator or a
   versioned adapter update.
+
+## Proof of a release
+
+To hand a released plan to the orchestrator or the job dispatcher, send its `operation_id` to `POST /release` and copy the
+`approval_proof` of the answer into `params.approval_proof` of the operation. It names the task, the plan, who approved it
+and when it expires (at most 5 minutes). The three programs read the same key file from `HYDRA_UMC_RELEASE_KEY_FILE`;
+without it no proof is made and operations that require an approval are refused.
