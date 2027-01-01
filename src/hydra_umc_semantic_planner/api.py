@@ -30,6 +30,7 @@ from .plan_simulation import PlanRequestError, SimulationPolicy, simulate_plan
 from .plan_trajectory import ReplicaClient, TrajectoryPolicy, TrajectoryServiceError, check_plan_trajectory
 from .recovery import AttemptCounter, FailureContext, RecoveryPolicy, propose_recovery
 from .release_log import ReleaseLog, ReleaseLogError
+from .release_proof import release_proof
 from .grasp_verification import GraspVerificationPolicy, verify_grasp
 from .safety_gate import SafetyGate
 from .target_visibility import TargetVisibility
@@ -390,6 +391,14 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
                 payload = {"released": False, "reason": f"target visibility: {visible.reason}", "target_visibility": {"allowed": False, "missing": list(visible.missing)}}
             else:
                 payload["target_visibility"] = {"allowed": True, "missing": []}
+        # The proof the orchestrator and the job dispatcher ask for: this task, this plan, this person, until then.
+        operation_id = body.get("operation_id")
+        if payload.get("released") is True and isinstance(operation_id, str) and 0 < len(operation_id) <= MAX_REQUEST_ID_CHARS:
+            proof = release_proof(
+                operation_id, real, approved_by, not_after_ms=signed.expires_at_ms if signed is not None else None
+            )
+            if proof is not None:
+                payload["approval_proof"] = proof
         if self.server.single_use and signed is not None and payload.get("released") is True:
             self.server.used_approvals.remember(signed.signature, signed.expires_at_ms, payload)
         self._answer_release(real, approved_by, signed.signature if signed is not None else "", payload)

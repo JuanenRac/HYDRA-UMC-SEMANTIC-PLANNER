@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `POST /release` takes an optional `operation_id` and, when it releases and `HYDRA_UMC_RELEASE_KEY_FILE` names a key,
+  answers `approval_proof` (task, plan, approver, expiry, signature). The orchestrator and the job dispatcher refuse an
+  operation that requires an approval without it.
 - A record of releases: every decision of `POST /release` and every revocation is one line in the journal and, with
   `plan_approval.audit_file`, in an append-only file. A release that cannot be written to that file is refused.
 - `POST /release/revoke`: no approval of the plan signed until then releases it again.
