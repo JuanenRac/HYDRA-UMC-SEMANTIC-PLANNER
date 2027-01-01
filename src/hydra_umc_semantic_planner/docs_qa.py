@@ -18,6 +18,7 @@ the configuration itself.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import os
@@ -149,7 +150,7 @@ class DocsQaClient:
             if len(raw) > MAX_RESPONSE_BYTES:
                 return _unavailable()
             data = json.loads(raw.decode("utf-8"))
-        except (urllib.error.URLError, OSError, ValueError):
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
             return _unavailable()
         matches = data.get("matches") if isinstance(data, dict) else None
         if not isinstance(matches, list):

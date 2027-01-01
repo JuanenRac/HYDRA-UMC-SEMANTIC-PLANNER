@@ -29,6 +29,7 @@ from .operation import plan_as_operation
 from .plan_simulation import PlanRequestError, SimulationPolicy, simulate_plan
 from .plan_trajectory import ReplicaClient, TrajectoryPolicy, TrajectoryServiceError, check_plan_trajectory
 from .recovery import AttemptCounter, FailureContext, RecoveryPolicy, propose_recovery
+from .release_log import ReleaseLog, ReleaseLogError
 from .grasp_verification import GraspVerificationPolicy, verify_grasp
 from .safety_gate import SafetyGate
 from .target_visibility import TargetVisibility
@@ -57,6 +58,8 @@ def _write_error(handler: BaseHTTPRequestHandler, status: int, message: str) -> 
 
 
 MAX_BODY_BYTES = 1024 * 1024
+MAX_REMEMBERED_INVALID = 256
+MAX_REQUEST_ID_CHARS = 128
 # How much of an oversized body this drains before responding - a real,
 # reproducible race already found and fixed for this exact class of gap
 # in HYDRA-UMC-ANOMALY-DETECTOR: rejecting an over-limit request without
@@ -140,6 +143,8 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
             self._handle_outcome(body)
         elif path == "/release":
             self._handle_release(body)
+        elif path == "/release/revoke":
+            self._handle_revoke(body)
         elif path == "/plan/simulate" and self.server.simulation.enabled:
             self._handle_simulate(body)
         elif path == "/plan/trajectory-check" and self.server.trajectory.enabled:
@@ -226,12 +231,25 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
         if isinstance(priority, bool) or not isinstance(priority, int):
             _write_error(self, 400, "priority must be an integer")
             return
+        request_id = body.get("request_id")
+        if request_id is not None and not (isinstance(request_id, str) and 0 < len(request_id) <= MAX_REQUEST_ID_CHARS):
+            _write_error(self, 400, f"request_id must be text of at most {MAX_REQUEST_ID_CHARS} characters")
+            return
         plan = decompose_goal(goal, self.server.symbolic)
         if plan is None:
             _write_json(self, 200, {"matched": False, "goal": goal, "steps": [], "issues": [], **({"source": source} if source else {})})
             return
+        if self.server.capabilities is not None:
+            # the robot's own list is the limit: a request can only narrow it
+            capabilities = self.server.capabilities if capabilities is None else capabilities & self.server.capabilities
         issues = validate_plan(plan, capabilities)
         proposal = propose(plan)
+        if issues and capabilities is not None:
+            # a release of this plan that leaves the capabilities out must not pass where this one did not
+            invalid = self.server.invalid_plans
+            invalid[proposal.fingerprint] = None
+            while len(invalid) > MAX_REMEMBERED_INVALID:
+                del invalid[next(iter(invalid))]
         _write_json(self, 200, {
             "matched": True,
             "goal": plan.goal,
@@ -246,7 +264,7 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
             "estimated_cost": proposal.estimated_cost,
             "explanation": proposal.explanation,
             # the same proposal as the common Operation of the SDK (status "received"): what the orchestrator and the job dispatcher read
-            "operation": plan_as_operation(plan, proposal, target=target, priority=priority),
+            "operation": plan_as_operation(plan, proposal, target=target, priority=priority, request_id=request_id),
             **({"source": source} if source else {}),
         })
 
@@ -305,23 +323,29 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
             capabilities = frozenset(raw)
         plan = decompose_goal(goal, self.server.symbolic)
         if plan is None:
-            _write_json(self, 200, {"released": False, "reason": "the goal does not decompose into a plan"})
+            self._answer_release(fingerprint, approved_by, "", {"released": False, "reason": "the goal does not decompose into a plan"})
             return
+        real = propose(plan).fingerprint
+        if capabilities is None and self.server.capabilities is None and real in self.server.invalid_plans:
+            self._answer_release(real, approved_by, "", {"released": False, "reason": "this plan was declared invalid for the capabilities given: send the capabilities"})
+            return
+        if self.server.capabilities is not None:
+            capabilities = self.server.capabilities if capabilities is None else capabilities & self.server.capabilities
         if self.server.require_identity:
             # The approval is made by a person who is signed in with the common identity: the token of the SERVER says who, and the body cannot say otherwise.
             if self.server.identity_key is None:
-                _write_json(self, 200, {"released": False, "reason": "an operator identity is required and no identity key is loaded"})
+                self._answer_release(real, approved_by, "", {"released": False, "reason": "an operator identity is required and no identity key is loaded"})
                 return
             identity = getattr(self, "identity", None)
             if identity is None:
-                _write_json(self, 200, {"released": False, "reason": "the approval needs the signed token of an operator of HYDRA-UMC-SERVER"})
+                self._answer_release(real, approved_by, "", {"released": False, "reason": "the approval needs the signed token of an operator of HYDRA-UMC-SERVER"})
                 return
             if approved_by != identity.username:
-                _write_json(self, 200, {"released": False, "reason": "approved_by is not the person who is signed in"})
+                self._answer_release(real, approved_by, "", {"released": False, "reason": "approved_by is not the person who is signed in"})
                 return
         if self.server.require_signed and self.server.approval_key is None:
             # Signed approvals are required and no key is loaded: nothing is released, and the reason says why.
-            _write_json(self, 200, {"released": False, "reason": "signed approvals are required and no approval key is loaded"})
+            self._answer_release(real, approved_by, "", {"released": False, "reason": "signed approvals are required and no approval key is loaded"})
             return
         signed: SignedApproval | None = None
         if self.server.approval_key is not None:
@@ -334,12 +358,16 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
                 expected_robot_id=self.server.robot_id,
             )
             if not ok:
-                _write_json(self, 200, {"released": False, "reason": why})
+                self._answer_release(real, approved_by, signed.signature, {"released": False, "reason": why})
                 return
+        if self.server.release_log.is_revoked(real, signed.issued_at_ms if signed is not None else None):
+            self._answer_release(real, approved_by, signed.signature if signed is not None else "", {"released": False, "reason": "the approval of this plan was revoked"})
+            return
+        if signed is not None:
             if self.server.single_use:
                 earlier = self.server.used_approvals.lookup(signed.signature)
                 if earlier is not None:
-                    _write_json(self, 200, earlier)
+                    self._answer_release(real, approved_by, signed.signature, earlier)
                     return
         decision = release_for_execution(
             propose(plan), PlanApproval(fingerprint, approved_by), capabilities=capabilities
@@ -364,7 +392,40 @@ class Handler(HostGuardMixin, HealthRouteMixin, MetricsHandlerMixin, BaseHTTPReq
                 payload["target_visibility"] = {"allowed": True, "missing": []}
         if self.server.single_use and signed is not None and payload.get("released") is True:
             self.server.used_approvals.remember(signed.signature, signed.expires_at_ms, payload)
+        self._answer_release(real, approved_by, signed.signature if signed is not None else "", payload)
+
+    def _answer_release(self, fingerprint: str, approved_by: str, signature: str, payload: dict) -> None:
+        """Every decision is recorded before it is answered; a release that cannot be recorded does not happen."""
+        try:
+            self.server.release_log.decision(fingerprint, approved_by, signature, payload)
+        except ReleaseLogError as error:
+            payload = {"released": False, "reason": str(error)}
         _write_json(self, 200, payload)
+
+    def _handle_revoke(self, body: dict) -> None:
+        """`POST /release/revoke`: no approval of this plan signed until now releases it any more."""
+        fingerprint = self._required_text(body, "plan_fingerprint")
+        if fingerprint is None:
+            return
+        revoked_by = self._required_text(body, "revoked_by")
+        if revoked_by is None:
+            return
+        if len(fingerprint) != 64 or set(fingerprint) - set("0123456789abcdef") or not revoked_by.strip() or len(revoked_by) > MAX_REQUEST_ID_CHARS:
+            _write_error(self, 400, "plan_fingerprint must be the 64 hexadecimal characters of a plan and revoked_by a name")
+            return
+        if self.server.require_identity:
+            identity = getattr(self, "identity", None)
+            if identity is None or revoked_by != identity.username:
+                _write_error(self, 403, "a revocation needs the signed token of the operator named in revoked_by")
+                return
+        try:
+            at = self.server.release_log.revoke(fingerprint, revoked_by)
+        except ReleaseLogError as error:
+            # it holds until the planner restarts, and the caller is told it was not written
+            _write_json(self, 500, {"revoked": True, "persisted": False, "error": str(error)})
+            return
+        _write_json(self, 200, {"revoked": True, "persisted": bool(self.server.release_log.path), "at_ms": at})
+
 
     def _signed_approval(self, body: dict, fingerprint: str, approved_by: str) -> SignedApproval | None:
         robot_id = body.get("robot_id", "")
@@ -466,11 +527,17 @@ class SemanticPlannerServer(ThreadingHTTPServer):
         single_use: bool = False,
         target_visibility: TargetVisibility | None = None,
         grasp: GraspVerificationPolicy | None = None,
+        release_log: ReleaseLog | None = None,
+        capabilities: list[str] | None = None,
     ) -> None:
         super().__init__(address, Handler)
         # `plan_approval.single_use` (off by default): a signed approval that released a plan is not taken a second time (used_approvals.py).
         self.single_use = single_use
         self.used_approvals = UsedApprovals()
+        self.release_log = release_log if release_log is not None else ReleaseLog()
+        self.capabilities = None if capabilities is None else frozenset(capabilities)
+        # fingerprints that POST /decompose declared invalid for the capabilities it was given (bounded, lost on restart)
+        self.invalid_plans: dict[str, None] = {}
         # `serve` passes True unless the configuration relaxes it: POST /release then needs the token of the SERVER of an operator, and approved_by is that person.
         self.require_identity = require_identity
         # The configuration file `POST /settings` writes to (None: the change lasts until the planner restarts).

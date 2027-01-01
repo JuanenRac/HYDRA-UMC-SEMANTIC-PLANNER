@@ -48,13 +48,20 @@ def test_the_plan_is_an_operation_of_the_common_contract() -> None:
     json.dumps(operation)  # it travels as JSON
 
 
-def test_the_same_plan_is_the_same_operation_and_another_plan_is_not() -> None:
-    _, _, first = _operation()
-    _, _, again = _operation()
+def test_one_request_for_one_target_is_one_operation() -> None:
+    _, _, first = _operation(request_id="job-1")
+    _, _, again = _operation(request_id="job-1")
     assert first["operation_id"] == again["operation_id"]
+    for other_kwargs in (
+        {"request_id": "job-2"},
+        {"request_id": "job-1", "target": {"kind": "cell", "id": "cell-2"}},
+        {},
+    ):
+        assert _operation(**other_kwargs)[2]["operation_id"] != first["operation_id"]
+    assert _operation()[2]["operation_id"] != _operation()[2]["operation_id"]
     other = decompose_goal("inspect the board")
     assert other is not None
-    assert plan_as_operation(other, propose(other))["operation_id"] != first["operation_id"]
+    assert plan_as_operation(other, propose(other), request_id="job-1")["operation_id"] != first["operation_id"]
 
 
 def test_the_target_and_the_priority_are_taken_and_checked() -> None:
@@ -72,14 +79,18 @@ def test_the_target_and_the_priority_are_taken_and_checked() -> None:
 
 def test_the_http_answer_carries_the_operation_of_the_proposal() -> None:
     with running_server() as base:
-        status, body = _post(f"{base}/decompose", {"goal": "assemble the housing", "target": {"kind": "cell", "id": "cell-2"}, "priority": 4})
+        request = {"goal": "assemble the housing", "target": {"kind": "cell", "id": "cell-2"}, "priority": 4, "request_id": "job-1"}
+        status, body = _post(f"{base}/decompose", request)
         assert status == 200
         operation = body["operation"]
         assert operation["status"] == "received" and operation["target"]["id"] == "cell-2"
         assert operation["params"]["fingerprint"] == body["fingerprint"] and operation["params"]["priority"] == 4
         assert body["executable"] is False  # expressing a proposal as an operation does not release it
-        status, again = _post(f"{base}/decompose", {"goal": "assemble the housing"})
+        status, again = _post(f"{base}/decompose", request)
         assert again["operation"]["operation_id"] == operation["operation_id"]
+        status, elsewhere = _post(f"{base}/decompose", {**request, "target": {"kind": "cell", "id": "cell-3"}})
+        assert elsewhere["operation"]["operation_id"] != operation["operation_id"]
+        assert _post(f"{base}/decompose", {"goal": "assemble the housing", "request_id": 7})[0] == 400
         # a goal the planner does not understand has no plan and so no operation
         _, unmatched = _post(f"{base}/decompose", {"goal": "xyzzy"})
         assert "operation" not in unmatched

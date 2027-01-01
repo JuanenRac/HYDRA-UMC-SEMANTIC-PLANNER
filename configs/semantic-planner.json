@@ -8,7 +8,8 @@
     "key_file": "",
     "robot_id": "",
     "start_without_key": false,
-    "require_identity": true
+    "require_identity": true,
+    "audit_file": ""
   },
   "plan_simulation": {
     "enabled": false,

@@ -18,6 +18,7 @@ ignored and counted. Only FAILURE records are taken back, so a reload can only m
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import threading
@@ -249,7 +250,7 @@ class RecoveryExporter:
         for attempt in range(self.policy.retries + 1):
             try:
                 status, _, _ = self._transport("POST", url, self._token, body, float(self.policy.timeout_s))
-            except (OSError, ValueError, urllib.error.URLError):
+            except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
                 status = 0
             if status == 202:
                 self.sent += len(batch)
@@ -285,7 +286,7 @@ class RecoveryExporter:
             url = self.policy.url.rstrip("/") + "/query?" + urlencode(query)
             try:
                 status, headers, data = self._transport("GET", url, self._token, None, float(self.policy.timeout_s))
-            except (OSError, ValueError, urllib.error.URLError):
+            except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
                 break
             if status != 200 or not isinstance(data, list):
                 break

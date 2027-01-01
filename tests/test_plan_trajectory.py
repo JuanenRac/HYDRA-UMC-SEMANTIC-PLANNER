@@ -104,7 +104,7 @@ def test_other_robots_are_skipped_and_named() -> None:
     body = plan("a")
     body["steps"].append({"primitive": "MOVE_TO", "robot": "r2", "params": {"location": "b"}})
     verdict = check_plan_trajectory(body, POLICY, FakeReplica())
-    assert verdict["verdict"] == "accepted" and verdict["skipped_robots"] == ["r2"] and verdict["moves_checked"] == 1
+    assert verdict["verdict"] == "unchecked" and verdict["skipped_robots"] == ["r2"] and verdict["moves_checked"] == 1
 
 
 def test_a_plan_without_moves_of_the_robot_is_a_bad_request() -> None:

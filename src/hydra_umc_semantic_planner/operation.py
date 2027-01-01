@@ -16,6 +16,9 @@ The keys of `params` that the orchestrator and the dispatcher read when they tak
 
 from __future__ import annotations
 
+import hashlib
+import json
+import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -39,6 +42,7 @@ def plan_as_operation(
     target: dict[str, str] | None = None,
     priority: int = 0,
     clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+    request_id: str | None = None,
 ) -> dict[str, Any]:
     """The Operation that expresses `plan` (whose proposal carries its fingerprint). `target` is `{"kind": ..., "id": ...}` (the cell or robot the plan is for)."""
 
@@ -48,10 +52,12 @@ def plan_as_operation(
     if isinstance(priority, bool) or not isinstance(priority, int):
         raise ValueError("priority must be an integer")
     now = _utc(clock)
+    # The same plan for another cell, or asked again, is another operation. A caller that repeats one request sends the
+    # same `request_id` and gets the same id, so a consumer that deduplicates by id keeps one.
+    identity = json.dumps([proposal.fingerprint, target["kind"], target["id"], request_id or uuid.uuid4().hex])
     return {
         "schema_version": SCHEMA_VERSION,
-        # one operation per distinct plan: the same plan proposed twice is the same operation, so a consumer that deduplicates by id keeps one
-        "operation_id": f"plan-{proposal.fingerprint[:32]}",
+        "operation_id": f"plan-{hashlib.sha256(identity.encode('utf-8')).hexdigest()[:32]}",
         "correlation_id": proposal.fingerprint,
         "kind": OPERATION_KIND,
         "target": {"kind": target["kind"], "id": target["id"]},

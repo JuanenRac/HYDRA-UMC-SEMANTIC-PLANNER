@@ -14,6 +14,7 @@ neither is the local-LLM reasoning the README's own roadmap describes.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import sys
@@ -22,7 +23,7 @@ from . import __version__
 from .health_route import health_open_requested
 from .server_identity import identity_key_from
 from .api import SemanticPlannerServer
-from .approval_policy import ApprovalConfigError, load_approval_policy
+from .approval_policy import CONFIG_ENV, ApprovalConfigError, load_approval_policy
 from .approval_signing import ED25519, ApprovalKeyError, load_ed25519_key, load_key, sign_approval
 from .decompose import decompose_goal
 from .docs_qa import DocsQaClient, DocsQaConfigError, load_docs_qa_policy
@@ -32,6 +33,7 @@ from .plan_simulation import SimulationConfigError, load_simulation_policy
 from .plan_trajectory import ReplicaClient, TrajectoryConfigError, load_trajectory_policy
 from .grasp_verification import GraspVerificationConfigError, load_grasp_policy
 from .recovery import FailureContext, PolicyError, load_policy, propose_recovery
+from .release_log import ReleaseLog, ReleaseLogError
 from .safety_gate import SafetyGate, SafetyGateConfigError, load_gate_policy
 from .target_visibility import TargetVisibility, TargetVisibilityConfigError, load_visibility_policy
 from .symbolic import SymbolicConfigError, load_symbolic_policy
@@ -95,9 +97,18 @@ def _run_recover(component: str, error_code: str, detail: str, config: str | Non
     return 0
 
 
+def _is_loopback(addr: str) -> bool:
+    if addr.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(addr).is_loopback
+    except ValueError:
+        return False
+
+
 def _run_serve(
     addr: str, port: int, approval_key_file: str | None = None, robot_id: str = "", config: str | None = None, health_open: bool = False,
-    identity_key_file: str | None = None,
+    identity_key_file: str | None = None, allow_open_network: bool = False,
 ) -> int:
     try:
         identity_key = identity_key_from(identity_key_file)
@@ -113,12 +124,23 @@ def _run_serve(
         memory_policy = load_memory_policy(config)
         approval_policy = load_approval_policy(config)
         docs_qa = DocsQaClient.from_policy(load_docs_qa_policy(config))
+        release_log = ReleaseLog(approval_policy.audit_file)
     except (
+        ReleaseLogError,
         PolicyError, SimulationConfigError, TrajectoryConfigError, SafetyGateConfigError, VoiceIntentConfigError, SymbolicConfigError, FailureMemoryConfigError,
         ExportConfigError, ApprovalConfigError, DocsQaConfigError, TargetVisibilityConfigError, GraspVerificationConfigError,
     ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    if identity_key is None and not _is_loopback(addr) and not allow_open_network:
+        print(
+            f"error: listening on {addr} without an identity would let anyone on the network use the planner: give "
+            "--identity-key-file, listen on 127.0.0.1, or accept it with --allow-open-network",
+            file=sys.stderr,
+        )
+        return 2
+    # With nothing configured at all the planner still proposes; it starts and refuses every release.
+    unconfigured = not (config or os.environ.get(CONFIG_ENV) or approval_key_file or robot_id)
     # Approvals are signed unless the configuration switches that off (development only). The command line can name the key and the robot.
     key_file = approval_key_file or approval_policy.key_file
     robot_id = robot_id or approval_policy.robot_id
@@ -134,7 +156,7 @@ def _run_serve(
                 load_ed25519_key(key_file, private=False) if approval_policy.algorithm == ED25519 else load_key(key_file)
             )
         except ApprovalKeyError as error:
-            if approval_policy.start_without_key and not approval_key_file:
+            if (approval_policy.start_without_key or unconfigured) and not approval_key_file:
                 print(f"[semantic-planner] warning: {error}; every release is refused until the key is in place", file=sys.stderr)
             else:
                 print(f"error: {error}", file=sys.stderr)
@@ -153,7 +175,7 @@ def _run_serve(
             print(f"[semantic-planner] recovery memory: {added} failures read back from the data lake, {exporter.ignored_on_load} records ignored")
         memory.exporter = exporter
         exporter.start()
-    server = SemanticPlannerServer((addr, port), ROLE, approval_key, robot_id, policy, simulation, gate, voice, symbolic, memory, require_signed=require_signed, require_identity=approval_policy.require_identity, single_use=approval_policy.single_use, settings_file=(config or os.environ.get("HYDRA_UMC_SEMANTIC_PLANNER_CONFIG") or None), trajectory=trajectory, replica=replica, docs_qa=docs_qa, target_visibility=visibility, grasp=grasp)
+    server = SemanticPlannerServer((addr, port), ROLE, approval_key, robot_id, policy, simulation, gate, voice, symbolic, memory, require_signed=require_signed, require_identity=approval_policy.require_identity, single_use=approval_policy.single_use, settings_file=(config or os.environ.get("HYDRA_UMC_SEMANTIC_PLANNER_CONFIG") or None), trajectory=trajectory, replica=replica, docs_qa=docs_qa, target_visibility=visibility, grasp=grasp, release_log=release_log, capabilities=approval_policy.capabilities)
     print(f"[semantic-planner] HTTP API listening on {addr}:{port}")
     print("[semantic-planner] POST /decompose, POST /recover, POST /release, GET /stats")
     if simulation.enabled:
@@ -222,6 +244,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--identity-key-file", default=None, help="file with the signing key of HYDRA-UMC-SERVER (its JWT_SECRET): a valid token of the SERVER is then accepted, every route (GET /health and GET /stats too) demands an identity and a viewer may read but not change (off by default; or set HYDRA_UMC_SEMANTIC_PLANNER_IDENTITY_KEY_FILE)")
     serve_parser.add_argument("--health-open", action="store_true", help="answer GET /health (open to loopback, to other callers only with the bearer token); closed by default, or set HYDRA_UMC_SEMANTIC_PLANNER_HEALTH_OPEN=1")
     serve_parser.add_argument("--port", type=int, default=8109, help="port for the HTTP API")
+    serve_parser.add_argument("--allow-open-network", action="store_true", help="listen beyond this machine without --identity-key-file (an isolated network only)")
 
     serve_parser.add_argument(
         "--approval-key-file", default=None,
@@ -274,9 +297,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "decompose":
         return _run_decompose(args.goal)
     if args.command == "recover":
-        return _run_recover(args.component, args.error_code, args.detail, args.config)
+        return _run_recover(args.component, args.error_code, args.detail, args.config, args.repeatable)
     if args.command == "serve":
-        return _run_serve(args.addr, args.port, args.approval_key_file, args.robot_id, args.config, health_open=args.health_open, identity_key_file=args.identity_key_file)
+        return _run_serve(args.addr, args.port, args.approval_key_file, args.robot_id, args.config, health_open=args.health_open, identity_key_file=args.identity_key_file, allow_open_network=args.allow_open_network)
     if args.command == "sign-approval":
         return _run_sign(args)
 

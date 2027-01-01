@@ -28,6 +28,7 @@ file, tool frame, starting joints, sampling and timeout are configuration values
 """
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
@@ -181,7 +182,7 @@ class ReplicaClient:
                 status, raw = response.status, response.read(MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as error:
             status, raw = error.code, error.read(MAX_RESPONSE_BYTES + 1)
-        except (OSError, urllib.error.URLError) as error:
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
             raise TrajectoryServiceError("the physics replica did not answer") from error
         if len(raw) > MAX_RESPONSE_BYTES:
             raise TrajectoryServiceError("the answer of the physics replica is too large")
@@ -232,6 +233,9 @@ def _tool_quaternion(answer: dict[str, Any], target: str) -> tuple[float, float,
             except (KeyError, PlanRequestError) as error:
                 raise TrajectoryServiceError("the physics replica sent a pose without a usable rotation") from error
     raise TrajectoryServiceError("the physics replica did not send the pose of the tool frame")
+
+
+RULE_NOT_CHECKED = "not_checked"
 
 
 def _violation(rule: str, index: int, step_id: str, message: str, value: Any = None, limit: Any = None) -> dict[str, Any]:
@@ -332,6 +336,13 @@ def check_plan_trajectory(body: object, policy: TrajectoryPolicy, transport: Tra
             violations.append(_violation(RULE_LIMIT, waypoints[0][1], waypoints[0][0], "the physics replica does not approve the trajectory"))
         if check.get("complete") is not True:
             violations.append(_violation(RULE_INCOMPLETE, waypoints[-1][1], waypoints[-1][0], "a check of the replica was switched off or could not run: the trajectory is not shown to be clear", check.get("notes")))
+
+    for name in skipped:
+        unchecked.append(_violation(RULE_NOT_CHECKED, -1, "", f"the moves of robot {name!r} were not checked: only those of {policy.robot!r} are", name, policy.robot))
+    moved = [parsed.step.params.get("location") for parsed in steps if parsed.step.primitive == MOVE_TO and parsed.robot == policy.robot]
+    visited = {name for name in moved if isinstance(name, str)}
+    for name in sorted(set(orientations) - visited):
+        unchecked.append(_violation(RULE_NOT_CHECKED, -1, "", f"the orientation asked for at {name!r} was not checked: the plan does not move there", name))
 
     violations.sort(key=lambda found: (found["step_index"], found["rule"]))
     unchecked.sort(key=lambda found: found["step_index"])

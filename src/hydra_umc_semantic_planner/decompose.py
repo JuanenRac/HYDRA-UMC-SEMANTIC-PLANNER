@@ -25,75 +25,58 @@ if TYPE_CHECKING:
 # longer is refused (an honest miss) instead of being scanned.
 MAX_GOAL_CHARS = 512
 
-# (goal keyword pattern, template name). Every template that matches counts:
-# a goal that fits more than one template is ambiguous and is refused rather
-# than silently reduced to the first one.
-_TEMPLATES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\bassemble\b", re.IGNORECASE), "assemble"),
-    (re.compile(r"\bpick\b[^.]*?\bplace\b", re.IGNORECASE), "pick_and_place"),
-    (re.compile(r"\binspect\b", re.IGNORECASE), "inspect"),
-)
-
-# A goal that forbids, cancels or conditions the action is never turned into a
-# plan for that action.
+# A goal that forbids, cancels or conditions the action is never turned into a plan for that action. The grammar below
+# already refuses any word it does not know; these words are refused even where it expects the name of an object.
 _NEGATIONS = re.compile(
     r"\b(?:not|never|don['’]?t|cannot|can['’]?t|no|without|avoid|cancel|stop|"
     r"nunca|jam[aá]s|sin|evita|cancela|para)\b",
     re.IGNORECASE,
 )
 
-_ARTICLES = frozenset({"the", "a", "an", "this", "that", "my", "our", "el", "la", "los", "las", "un", "una"})
-# Words that can never be the object of an action: pronouns, adverbs and
-# connectors. A goal whose "object" is one of these is not understood.
+_ARTICLE = r"(?:(?:the|a|an|this|that|my|our|el|la|los|las|un|una)\s+)?"
+# Words that can never name an object or a place: pronouns, adverbs, connectors and the words of a condition.
 _NOT_AN_OBJECT = frozenset({
-    "it", "them", "this", "that", "these", "those", "anything", "something", "everything",
+    "it", "them", "this", "that", "these", "those", "anything", "something", "everything", "nothing", "none", "nobody",
+    "the", "a", "an", "my", "our", "el", "la", "los", "las", "un", "una",
     "now", "then", "later", "carefully", "slowly", "quickly", "please", "again", "first",
     "and", "or", "but", "to", "in", "on", "into", "onto", "at", "up", "down", "out", "with",
     "of", "for", "from", "by", "there", "here", "next", "also", "too",
+    "if", "unless", "when", "while", "until", "after", "before", "only", "except",
 })
-_WORD = re.compile(r"[a-zA-Z0-9_-]+")
+_NAME = r"[a-z0-9_-]+"
+_ADVERBS = r"(?:now|carefully|slowly|quickly|please|again|first)"
+_LEAD = rf"(?:{_ADVERBS}(?:\s*,)?\s+)*"
+_TAIL = rf"(?:(?:\s*,)?\s+{_ADVERBS})*\s*[.!]?"
+_OBJECT = rf"{_ARTICLE}(?P<target>{_NAME})"
+
+# The whole goal has to be one of these sentences: a word that is left over is a word that was not understood, and a
+# plan made without it could do something else than what was asked.
+_GRAMMAR: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"\s*{_LEAD}{sentence}{_TAIL}\s*", re.IGNORECASE), template)
+    for sentence, template in (
+        (rf"assemble\s+{_OBJECT}", "assemble"),
+        (rf"inspect\s+{_OBJECT}", "inspect"),
+        (
+            rf"pick\s+(?:up\s+)?{_OBJECT}(?:\s*,)?\s+(?:and\s+then|and|then)\s+place"
+            rf"(?:\s+(?:it|them))?(?:\s+(?:on|in|into|onto|at|to)\s+{_ARTICLE}(?P<destination>{_NAME}))?",
+            "pick_and_place",
+        ),
+    )
+)
 
 
-def _object_after(words: list[str], start: int) -> str | None:
-    """The object that follows `start`: skips one article, takes the first word that can be an object."""
-    index = start
-    if index < len(words) and words[index].lower() in _ARTICLES:
-        index += 1
-    if index < len(words) and words[index].lower() not in _NOT_AN_OBJECT:
-        return words[index]
+def _understand(goal: str) -> tuple[str, str, str | None] | None:
+    """(template, target, destination) when every word of the goal is understood, else None."""
+    for pattern, template in _GRAMMAR:
+        match = pattern.fullmatch(goal)
+        if match is None:
+            continue
+        target = match["target"]
+        destination = match.groupdict().get("destination")
+        if any(name.lower() in _NOT_AN_OBJECT for name in (target, destination) if name is not None):
+            return None
+        return template, target, destination
     return None
-
-
-def _find_word(words: list[str], target: str, start: int = 0) -> int | None:
-    for index in range(start, len(words)):
-        if words[index].lower() == target:
-            return index
-    return None
-
-
-def _extract_target(goal: str, template: str) -> tuple[str, str | None] | None:
-    """(target, destination) from the position of the verb, or None when no real object follows it."""
-    words = _WORD.findall(goal)
-    verb = {"assemble": "assemble", "inspect": "inspect", "pick_and_place": "pick"}[template]
-    at = _find_word(words, verb)
-    if at is None:
-        return None
-    start = at + 1
-    if template == "pick_and_place" and start < len(words) and words[start].lower() == "up":
-        start += 1
-    target = _object_after(words, start)
-    if target is None:
-        return None
-    destination = None
-    if template == "pick_and_place":
-        place = _find_word(words, "place", start)
-        if place is not None:
-            index = place + 1
-            if index < len(words) and words[index].lower() == "it":
-                index += 1
-            if index < len(words) and words[index].lower() in {"on", "in", "into", "onto", "at", "to"}:
-                destination = _object_after(words, index + 1)
-    return target, destination
 
 
 def _build_plan(template: str, target: str, destination: str | None = None) -> tuple[Step, ...]:
@@ -124,24 +107,21 @@ def decompose_goal(goal: str, symbolic: "SymbolicPolicy | None" = None) -> Plan 
 
     Returns `None` for a real, honest miss - a goal outside this v0's
     known vocabulary is never silently forced into the wrong template.
-    That includes a goal that is negated or cancelled, one that matches more
-    than one template, one without a real object, and one longer than
-    `MAX_GOAL_CHARS`.
+    That includes a goal that is negated, cancelled or conditioned, one with any
+    word that is not understood (a second object, an origin, an adjective), one
+    without a real object, and one longer than `MAX_GOAL_CHARS`.
 
     With an enabled `symbolic` policy the goal that the rules understood becomes a symbolic problem and the steps come from a verified
     search (see `symbolic.py`); when that search finds nothing the answer is a miss, never the template. Without it, nothing changes.
     """
     if len(goal) > MAX_GOAL_CHARS or _NEGATIONS.search(goal):
         return None
-    matched = [template for pattern, template in _TEMPLATES if pattern.search(goal)]
-    if len(matched) != 1:
+    understood = _understand(goal)
+    if understood is None:
         return None
-    extracted = _extract_target(goal, matched[0])
-    if extracted is None:
-        return None
-    target, destination = extracted
+    template, target, destination = understood
     if symbolic is not None and symbolic.enabled:
         from .symbolic import plan_symbolically
 
-        return plan_symbolically(goal, matched[0], target, destination, symbolic)
-    return Plan(goal=goal, steps=_build_plan(matched[0], target, destination))
+        return plan_symbolically(goal, template, target, destination, symbolic)
+    return Plan(goal=goal, steps=_build_plan(template, target, destination))
