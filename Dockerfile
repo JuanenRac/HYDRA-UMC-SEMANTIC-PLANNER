@@ -23,6 +23,7 @@ FROM python:3.15-slim
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE.md ./
 COPY src ./src
+COPY configs/container.json ./configs/container.json
 RUN pip install --no-cache-dir .
 
 RUN useradd --system --create-home --home-dir /home/hydra hydra
@@ -30,4 +31,6 @@ USER hydra
 
 EXPOSE 8109
 ENTRYPOINT ["hydra-umc-semantic-planner"]
-CMD ["serve", "--addr", "0.0.0.0", "--port", "8109"]
+# The container starts without a key and refuses every release until one is configured. --allow-open-network: the port is
+# reached over the isolated compose network, without an identity key; do not publish it to a wider network that way.
+CMD ["serve", "--config", "/app/configs/container.json", "--addr", "0.0.0.0", "--port", "8109", "--allow-open-network"]

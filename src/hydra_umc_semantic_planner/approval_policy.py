@@ -20,7 +20,7 @@ from pathlib import Path
 from .approval_signing import ALGORITHMS, HMAC
 
 CONFIG_ENV = "HYDRA_UMC_SEMANTIC_PLANNER_CONFIG"
-_KNOWN_KEYS = {"require_signed", "require_identity", "algorithm", "key_file", "robot_id", "start_without_key", "single_use"}
+_KNOWN_KEYS = {"require_signed", "require_identity", "algorithm", "key_file", "robot_id", "start_without_key", "single_use", "audit_file", "capabilities"}
 
 
 class ApprovalConfigError(ValueError):
@@ -41,12 +41,20 @@ class ApprovalPolicy:
     require_identity: bool = True
     # A signed approval that released a plan is not taken a second time (it stays in memory until it would have expired); off by default.
     single_use: bool = False
+    # Append-only file of releases, refusals and revocations; empty keeps the record in the journal only.
+    audit_file: str = ""
+    # What the robot can do. When given, `POST /release` checks every plan against it, whatever the request says.
+    capabilities: list[str] | None = None
 
     def __post_init__(self) -> None:
         for name in ("require_signed", "start_without_key", "require_identity", "single_use"):
             if not isinstance(getattr(self, name), bool):
                 raise ApprovalConfigError(f"plan_approval.{name} must be true or false")
-        for name in ("key_file", "robot_id"):
+        if self.capabilities is not None and not (
+            isinstance(self.capabilities, list) and all(isinstance(item, str) for item in self.capabilities)
+        ):
+            raise ApprovalConfigError("plan_approval.capabilities must be a list of text")
+        for name in ("key_file", "robot_id", "audit_file"):
             if not isinstance(getattr(self, name), str):
                 raise ApprovalConfigError(f"plan_approval.{name} must be text")
         if self.algorithm not in ALGORITHMS:

@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- A record of releases: every decision of `POST /release` and every revocation is one line in the journal and, with
+  `plan_approval.audit_file`, in an append-only file. A release that cannot be written to that file is refused.
+- `POST /release/revoke`: no approval of the plan signed until then releases it again.
+- `plan_approval.capabilities`: what the robot can do; every release is checked against it.
+- `POST /decompose` takes an optional `request_id`.
+- `serve --allow-open-network`.
+
+### Changed
+
+- A goal is planned only when every word of it is understood: conditions, second objects, origins, counts and adjectives
+  give no plan.
+- `serve` refuses an address beyond this machine without `--identity-key-file` unless `--allow-open-network` is given.
+- The operation id depends on the plan, the target and the `request_id`; without `request_id` each request is a new
+  operation.
+- `POST /plan/simulate` answers `incomplete`, with `unchecked`, when a workspace limit cannot be checked for lack of a
+  location catalogue. `POST /plan/trajectory` answers `unchecked` when other robots or an orientation were not checked.
+
+### Fixed
+
+- The container image started no service: it now starts without a key and refuses every release until one is set.
+  `serve` with nothing configured does the same.
+- A plan declared invalid for the capabilities given is not released by leaving the list out.
+- `recover --repeatable` was ignored.
+- An answer that is not HTTP from another service is handled as a failure of that service.
+
 ## [0.2.5] - Edge tests of the trajectory check and a command line screenshot
 
 ### Added

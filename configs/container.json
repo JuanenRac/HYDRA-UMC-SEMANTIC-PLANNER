@@ -1,0 +1,10 @@
+{
+  "plan_approval": {
+    "require_signed": true,
+    "algorithm": "HMAC-SHA256",
+    "key_file": "",
+    "robot_id": "",
+    "start_without_key": true,
+    "require_identity": true
+  }
+}

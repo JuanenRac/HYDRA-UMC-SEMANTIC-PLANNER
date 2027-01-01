@@ -56,6 +56,9 @@ takes distance / speed from the position the robot reached by its previous move.
 
 ## Rules, in the verdict
 
+The verdict is `accepted`, `rejected` or `incomplete`: no rule is broken but a limit asked for could not be checked (a
+`workspace` without a catalogue of `locations` to place the moves), listed in `unchecked`.
+
 | Rule | Broken when | Suggestion |
 |---|---|---|
 | `unknown_primitive` | the primitive is not in the vocabulary | the list of primitives |

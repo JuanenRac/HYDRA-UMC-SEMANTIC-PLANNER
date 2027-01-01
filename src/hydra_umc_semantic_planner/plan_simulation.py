@@ -8,7 +8,8 @@
 `simulate_plan` takes a list of steps (the primitives of `primitives.py`, each with the robot that runs it, the steps it depends on, the
 resources it holds and, optionally, its duration) and a set of constraints (workspace box, catalogue of named locations, robots available,
 maximum times). It walks the steps with a simulated clock (integer milliseconds, no wall clock, no sleeping) and a small state per robot
-(position, what the gripper holds) and answers a verdict: `accepted` or `rejected`, with one violation for EVERY rule broken (which rule,
+(position, what the gripper holds) and answers a verdict: `accepted`, `incomplete` (no rule broken, but something asked for could not be checked: see
+`unchecked`) or `rejected`, with one violation for EVERY rule broken (which rule,
 which step, which value, which limit) and, where a correction follows from the rule, a deterministic suggestion.
 
 It never executes anything and never releases a plan: the answer always says `executable: false`, and the release of a plan stays with
@@ -273,6 +274,7 @@ def simulate_plan(body: object, policy: SimulationPolicy) -> dict[str, Any]:
 
     ids = {parsed.step_id: parsed for parsed in steps}
     violations: list[Violation] = []
+    unchecked: list[dict[str, Any]] = []
     robots: dict[str, _Robot] = {}
     ends: dict[str, int] = {}
     intervals: dict[str, list[tuple[int, int, str]]] = {}
@@ -316,6 +318,9 @@ def simulate_plan(body: object, policy: SimulationPolicy) -> dict[str, Any]:
         if isinstance(location, str) and location.strip():
             point = constraints.locations.get(location)
             if point is None:
+                if not constraints.locations and constraints.workspace is not None:
+                    unchecked.append({"step_index": parsed.index, "step_id": parsed.step_id,
+                                      "message": f"the workspace limit was not checked for {location!r}: no catalogue of locations says where it is"})
                 if constraints.locations:
                     violate(parsed, RULE_LOCATION, f"location {location!r} is not in the catalogue of locations", location, sorted(constraints.locations),
                             "use a location of the catalogue: " + ", ".join(sorted(constraints.locations)))
@@ -378,7 +383,8 @@ def simulate_plan(body: object, policy: SimulationPolicy) -> dict[str, Any]:
 
     violations.sort(key=lambda found: (found.step_index, found.rule))
     return {
-        "verdict": "rejected" if violations else "accepted",
+        "verdict": "rejected" if violations else ("incomplete" if unchecked else "accepted"),
+        "unchecked": unchecked,
         "executable": False,
         "executed": False,
         "violations": [vars(found) for found in violations],

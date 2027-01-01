@@ -31,6 +31,9 @@ The replica must run with `serve --urdf ROBOT.urdf` and `"ik": {"enabled": true}
 
 ## Verdict
 
+Moves of other robots than the configured one, and an orientation asked for at a location the plan does not visit, are not
+checked: each is listed in `unchecked` (rule `not_checked`) and the verdict is `unchecked`.
+
 `accepted` only when no orientation is left unchecked, every goal was reached **and** the replica says `ok` **and** `complete`. Otherwise `unchecked` (only orientations not shown, see above) or `rejected` with one violation per problem:
 `goal_unreachable`, `location_unknown`, `trajectory_limit` (with the value and the limit of the replica) or `check_incomplete` (a check was switched off or could not run: an unchecked trajectory is never read as a clear one).
 A request that cannot be understood is a `400`; the replica not answering, refusing or answering something else is a `502`.
