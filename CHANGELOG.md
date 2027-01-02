@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.6] - Checked plans and capabilities
+
 ### Added
 
 - `POST /release` takes an optional `operation_id` and, when it releases and `HYDRA_UMC_RELEASE_KEY_FILE` names a key,
